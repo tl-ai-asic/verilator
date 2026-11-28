@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Tao Liu
+# SPDX-License-Identifier: Apache-2.0
+
+"""Check that the coverage example wrote Verilator's native counters."""
+from pathlib import Path
+
+source = Path('coverage.dat')
+if not source.is_file():
+    raise SystemExit('Expected the Verilator coverage example to write coverage.dat')
+counts = [int(line.rsplit(' ', 1)[-1]) for line in source.read_text().split('\n')
+          if line.startswith("C '")]
+if not counts:
+    raise SystemExit('No coverage counters found in coverage.dat')
+print(f'Verilator coverage: {sum(count > 0 for count in counts)} of {len(counts)} counters hit')

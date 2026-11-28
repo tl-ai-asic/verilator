@@ -14,7 +14,7 @@ test.scenarios('dist')
 if not os.path.exists(test.root + "/.git"):
     test.skip("Not in a git repository")
 
-Exempt_Re = r'(test_regress/t/uvm/.*/dpi/uvm_hdl_xcelium.c)'
+Exempt_Re = r'(test_regress/t/uvm/.*/dpi/uvm_hdl_xcelium.c|^uvm-1\.2/upstream/)'
 
 ### Must trim output before and after our file list
 files = test.run_capture("cd " + test.root + " && git ls-files --exclude-standard")

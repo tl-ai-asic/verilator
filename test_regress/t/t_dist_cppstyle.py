@@ -52,6 +52,8 @@ if not os.path.exists(test.root + "/.git"):
 files = get_source_files()
 
 for filename in sorted(files.keys()):
+    if filename.startswith("uvm-1.2/upstream/"):
+        continue  # Preserve the vendored Accellera test sources.
     filename = os.path.join(test.root, filename)
     if not os.path.exists(filename):  # git file might be deleted but not yet staged
         continue

@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-License-Identifier: Apache-2.0
+
+`verilator_config
+forceable -module "dut" -var "d"
+forceable -module "dut" -var "q"
+forceable -module "dut" -var "w"

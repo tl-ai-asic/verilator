@@ -14,7 +14,7 @@ test.scenarios('dist')
 
 RELEASE_OK_RE = r'(^test_regress/t/.*\.(cpp|h|map|mk|sv|v|vlt)|^test_regress/t_done/|^examples/)'
 
-EXEMPT_AUTHOR_RE = r'(^ci/|^nodist/fastcov.py|^nodist/fuzzer|^test_regress/t/.*\.(cpp|h|mk|s?vh?|vlt)$)'
+EXEMPT_AUTHOR_RE = r'(^ci/|^nodist/fastcov.py|^nodist/fuzzer|^uvm-1\.2/|^test_regress/t/.*\.(cpp|h|mk|s?vh?|vlt)$)'
 
 EXEMPT_COPYRIGHT_RE = r'(^\.|/\.|\.gitignore$|\.dat|\.gprof|\.mem|\.out$|\.png$|\.tree|\.vc$|\.vcd$|^\.)'
 
@@ -40,6 +40,7 @@ EXEMPT_COPYRIGHT_FILES = """
     test_regress/t/t_altera_lpm.v
     test_regress/t/t_randsequence_svtests.v
     test_regress/t/uvm/
+    uvm-1.2/upstream/
     verilator.pc.in
     """
 

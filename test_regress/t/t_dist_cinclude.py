@@ -27,6 +27,8 @@ for filename in files.split():
         continue
     if "test_regress/t/uvm/" in filename:  # Standard file - can't change it
         continue
+    if filename.startswith("uvm-1.2/upstream/"):
+        continue  # Preserve the vendored Accellera test sources.
     filename = os.path.join(test.root, filename)
     if not os.path.exists(filename):
         continue
