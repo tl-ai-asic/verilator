@@ -36,11 +36,20 @@ def run(command, cwd, env, log, timeout=None):
         raise SystemExit(result.returncode)
 
 
-def simulation_filelist(work, core, vroot, env, cflags=()):
+def simulation_filelist(work, core, vroot, env, cflags=(), sec_cm_bind_tops=None):
     filelist = work / (core.replace(":", "_") + ".scr")
     lines = filelist.read_text().splitlines()
+    # The sec_cm core exports separate top-level bind modules. DVSim elaborates
+    # only the ones listed in the IP configuration's sim_tops.
+    if sec_cm_bind_tops is not None:
+        wrappers = {line: Path(line).stem for line in lines
+                    if Path(line).match("lowrisc_dv_sec_cm_*/sec_cm_*_bind.sv")}
+        missing = set(sec_cm_bind_tops) - set(wrappers.values())
+        if missing:
+            raise ValueError(f"Missing sec_cm bind tops in {filelist}: {sorted(missing)}")
+        lines = [line for line in lines if line not in wrappers or wrappers[line] in sec_cm_bind_tops]
     sources = [line for line in lines if line.endswith(".c") and (work / line).is_file()]
-    if not sources:
+    if not sources and sec_cm_bind_tops is None:
         return filelist
 
     # FuseSoC's file-list backend mixes DPI C sources with SystemVerilog. Build the
@@ -132,7 +141,7 @@ def main():
         except subprocess.CalledProcessError:
             parser.error(f"pkg-config could not find the DPI packages {', '.join(packages)}")
         link_args = ["-LDFLAGS", shlex.join(libraries)]
-    filelist = simulation_filelist(work, core, vroot, env, cflags)
+    filelist = simulation_filelist(work, core, vroot, env, cflags, case.get("sec_cm_bind_tops"))
     model = out / "model"
     sequence_options = smoke_sequence_options(work, case)
     visibility = [HERE / "visibility.vlt", *(HERE / name for name in case.get("visibility", []))]

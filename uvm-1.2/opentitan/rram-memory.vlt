@@ -1,0 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-License-Identifier: Apache-2.0
+
+`verilator_config
+// The upstream smoke randomizes the two behavioral RRAM arrays before its bus transactions.
+public_flat_rw -module "prim_ram_1p" -var "mem"

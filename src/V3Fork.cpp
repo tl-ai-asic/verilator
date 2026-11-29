@@ -274,6 +274,7 @@ class DynScopeVisitor final : public VNVisitor {
     std::map<AstNode*, ForkDynScopeFrame*> m_frames;  // Map nodes to related DynScopeFrames
     VMemberMap m_memberMap;  // Class member look-up
     uint64_t m_forkDepth = 0;  // Number of asynchronous forks we are currently under
+    bool m_waitsForChildren = false;  // This process waits for its children before leaving scope
     uint64_t m_survivingForkDepth = 0;  // Number of those forks that may outlive the task,
                                         // i.e. not immediately followed by 'disable fork'
     bool m_afterTimingControl = false;  // A timing control might've be executed in the current
@@ -349,6 +350,12 @@ class DynScopeVisitor final : public VNVisitor {
         }
     }
 
+    static bool endsWithWaitFork(AstNode* stmtsp) {
+        // A jump out of the enclosing block could bypass its final wait.
+        return stmtsp && VN_IS(stmtsp->lastp(), WaitFork)
+               && !stmtsp->existsAndNext([](const AstJumpGo*) { return true; });
+    }
+
     bool needsDynScope(const AstVarRef* refp) const {
         const AstVar* const varp = refp->varp();
         return
@@ -375,10 +382,14 @@ class DynScopeVisitor final : public VNVisitor {
         m_procp = nodep;
         VL_RESTORER(m_inFunc);
         m_inFunc = VN_IS(nodep, Func);
+        VL_RESTORER(m_waitsForChildren);
+        m_waitsForChildren = endsWithWaitFork(nodep->stmtsp());
         if (hasAsyncFork(nodep)) pushDynScopeFrame(m_procp);
         iterateChildren(nodep);
     }
     void visit(AstBegin* nodep) override {
+        VL_RESTORER(m_waitsForChildren);
+        m_waitsForChildren |= endsWithWaitFork(nodep->stmtsp());
         VL_RESTORER(m_procp);
         m_procp = nodep;
         if (hasAsyncFork(nodep)) pushDynScopeFrame(m_procp);
@@ -395,9 +406,14 @@ class DynScopeVisitor final : public VNVisitor {
             while (const AstDelay* const delayp = VN_CAST(nextp, Delay)) {
                 nextp = delayp->stmtsp() ? delayp->stmtsp() : delayp->nextp();
             }
-            if (!VN_IS(nextp, DisableFork)) ++m_survivingForkDepth;
+            if (!m_waitsForChildren && !VN_IS(nextp, DisableFork) && !VN_IS(nextp, WaitFork)) {
+                ++m_survivingForkDepth;
+            }
         }
 
+        // wait fork synchronizes only the direct children of the process that executes it.
+        VL_RESTORER(m_waitsForChildren);
+        m_waitsForChildren = false;
         const bool oldAfterTimingControl = m_afterTimingControl;
 
         ForkDynScopeFrame* framep = nullptr;

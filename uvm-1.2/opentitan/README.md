@@ -113,3 +113,9 @@ exposes the arbitration index to the scoreboard through read-only VPI.
 ```sh
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" csrng_smoke
 ```
+
+The RRAM controller smoke runs the upstream region setup and a burst of software
+operations covering 100 words. The testbench initializes its behavioral memory
+through VPI. The simulation uses the RRAM configuration's bind top, `rram_ctrl_bind`.
+
+    python3 uvm-1.2/opentitan/run.py --opentitan ../opentitan rram_ctrl_smoke
