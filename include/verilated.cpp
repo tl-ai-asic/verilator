@@ -3252,7 +3252,7 @@ void VerilatedContext::assertOn(bool flag) VL_MT_SAFE {
         for (auto& entry : model.second) entry.second.m_assertOn = bits;
     }
 }
-void VerilatedContext::AssertState::copyFrom(const AssertState& other) {
+void VerilatedContext::AssertState::copyFrom(const AssertState& other) VL_MT_SAFE {
     m_assertOn = other.m_assertOn.load();
     m_assertLock = other.m_assertLock.load();
     m_assertPassOnVacuous = other.m_assertPassOnVacuous.load();
@@ -3303,7 +3303,7 @@ void VerilatedContext::eraseAssertScopes(const VerilatedSyms* symsp) VL_MT_SAFE 
     const VerilatedLockGuard lock{m_impdatap->m_assertMutex};
     m_impdatap->m_assertScopes.erase(symsp);
 }
-void VerilatedContext::AssertState::apply(uint32_t controlType, uint32_t mask) {
+void VerilatedContext::AssertState::apply(uint32_t controlType, uint32_t mask) VL_MT_SAFE {
     const uint32_t lockedMask = mask & ~m_assertLock;
     switch (controlType) {
     case 1:  // Lock

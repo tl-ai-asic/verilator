@@ -1672,7 +1672,7 @@ class ParamProcessor final {
                 // depending on a template parameter must stay intact until cloning.
                 // The default specialization may have folded its dependent defaults.
                 AstVar* defaultDeclp = modvarp;
-                if (AstNodeModule* const templatep = VN_CAST(srcModp->user3p(), NodeModule)) {
+                if (const AstClass* const templatep = VN_CAST(srcModp->user3p(), Class)) {
                     if (AstVar* const originalp
                         = VN_CAST(m_memberMap.findMember(templatep, modvarp->name()), Var)) {
                         defaultDeclp = originalp;

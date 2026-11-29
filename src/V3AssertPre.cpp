@@ -887,9 +887,13 @@ private:
         nodep->sentreep(newSenTree(nodep));
     }
     void visit(AstPast* nodep) override {
-        if (!VN_IS(nodep->exprp()->dtypep()->skipRefp(), UnpackArrayDType)) {
+        // An unpacked sample is legal, but cannot undergo the boolean reduction
+        // inserted before substitution of an untyped property formal.
+        if (VN_IS(nodep->backp(), RedOr)
+            || !VN_IS(nodep->exprp()->dtypep()->skipRefp(), UnpackArrayDType)) {
             checkSamplingFuncDType(nodep, nodep->exprp());
         }
+        nodep->dtypeFrom(nodep->exprp());
         if (nodep->sentreep()) return;  // Already processed
         iterateChildren(nodep);
         nodep->sentreep(newSenTree(nodep));

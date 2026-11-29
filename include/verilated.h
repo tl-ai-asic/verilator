@@ -563,8 +563,8 @@ protected:
         // Enabled fail actions
         std::atomic<uint32_t> m_assertFailOn{std::numeric_limits<uint32_t>::max()};
         std::array<std::atomic<uint32_t>, ASSERT_CONTROL_SLOT_COUNT> m_assertKill{};
-        void copyFrom(const AssertState& other);
-        void apply(uint32_t controlType, uint32_t mask);
+        void copyFrom(const AssertState& other) VL_MT_SAFE;
+        void apply(uint32_t controlType, uint32_t mask) VL_MT_SAFE;
         template <VerilatedAssertType_t T_Type, VerilatedAssertDirectiveType_t T_Directive>
         uint32_t get(VerilatedAssertCtlQuery query) const VL_MT_SAFE;
     };

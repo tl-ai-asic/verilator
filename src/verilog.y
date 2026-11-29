@@ -953,7 +953,7 @@ BISONPRE_VERSION(3.7,%define api.header.include {"V3ParseBison.h"})
 
 // Verilog op precedence
 %right          yP_MINUSGT yP_LTMINUSGT
-%precedence     yDIST  // The RHS of a constraint implication can itself be a dist
+%nonassoc       yDIST  // The RHS of a constraint implication can itself be a dist
 %right          '?' ':' yP_COLON__BEGIN yP_COLON__FORK
 %left           yP_OROR
 %left           yP_ANDAND
