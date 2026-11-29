@@ -1,0 +1,75 @@
+SPDX-FileCopyrightText: 2026 lowRISC contributors
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/hw/dv/sv/spi_agent/seq_lib/spi_device_dma_seq.sv b/hw/dv/sv/spi_agent/seq_lib/spi_device_dma_seq.sv
+index 089cd8a..de51c86 100644
+--- a/hw/dv/sv/spi_agent/seq_lib/spi_device_dma_seq.sv
++++ b/hw/dv/sv/spi_agent/seq_lib/spi_device_dma_seq.sv
+@@ -25,7 +25,7 @@ class spi_device_dma_seq extends spi_base_seq;
+   endfunction : new
+
+   function data_t get_data();
+-    return data.data;
++    return data_t'(data.data);
+   endfunction : get_data
+
+   virtual task body();
+diff --git a/hw/dv/sv/spi_agent/seq_lib/spi_device_flash_seq.sv b/hw/dv/sv/spi_agent/seq_lib/spi_device_flash_seq.sv
+index 0a43224..0dc60fa 100644
+--- a/hw/dv/sv/spi_agent/seq_lib/spi_device_flash_seq.sv
++++ b/hw/dv/sv/spi_agent/seq_lib/spi_device_flash_seq.sv
+@@ -33,7 +33,7 @@ class spi_device_flash_seq extends dv_base_seq #(
+         continue;
+       end
+       `downcast(rsp, req.clone());
+-      rsp.payload_q = byte_data_q;
++      rsp.payload_q = type(rsp.payload_q)'(byte_data_q);
+       start_item(rsp);
+       finish_item(rsp);
+       get_response(rsp);
+diff --git a/hw/dv/sv/spi_agent/spi_agent_cfg.sv b/hw/dv/sv/spi_agent/spi_agent_cfg.sv
+index b47edf4..d0acc09 100644
+--- a/hw/dv/sv/spi_agent/spi_agent_cfg.sv
++++ b/hw/dv/sv/spi_agent/spi_agent_cfg.sv
+@@ -136,11 +136,11 @@ class spi_agent_cfg extends dv_reactive_agent_cfg;
+   // TODO use  dv_utils_pkg::endian_swap_byte_arr() if possible
+   virtual function void swap_byte_order(ref logic [7:0] data[$]);
+     bit [7:0] data_arr[];
+-    data_arr = data;
++    data_arr = type(data_arr)'(data);
+     `uvm_info(`gfn, $sformatf("\n  spi_agent_cfg, data_q_baseline: %p", data), UVM_DEBUG)
+     dv_utils_pkg::endian_swap_byte_arr(data_arr);
+     `uvm_info(`gfn, $sformatf("\n  spi_agent_cfg, data_q_swapped:  %p", data_arr), UVM_DEBUG)
+-    data = data_arr;
++    data = type(data)'(data_arr);
+   endfunction : swap_byte_order
+
+   virtual function int get_sio_size();
+diff --git a/hw/dv/sv/spi_agent/spi_monitor.sv b/hw/dv/sv/spi_agent/spi_monitor.sv
+index c6368d9..57decb3 100644
+--- a/hw/dv/sv/spi_agent/spi_monitor.sv
++++ b/hw/dv/sv/spi_agent/spi_monitor.sv
+@@ -234,8 +234,8 @@ class spi_monitor extends dv_reactive_monitor #(
+       `DV_CHECK_LE(generic_mode_host_byte_q.size, cfg.num_bytes_per_trans_in_mon)
+       // sending transactions when collect a word data
+       if (generic_mode_host_byte_q.size == cfg.num_bytes_per_trans_in_mon) begin
+-        host_item.data = generic_mode_host_byte_q;
+-        device_item.data = generic_mode_device_byte_q;
++        host_item.data = type(host_item.data)'(generic_mode_host_byte_q);
++        device_item.data = type(device_item.data)'(generic_mode_device_byte_q);
+         generic_mode_host_byte_q.delete();
+         generic_mode_device_byte_q.delete();
+         if (host_item.first_byte == 1 && cfg.decode_commands == 1)  begin
+diff --git a/hw/ip/spi_device/dv/env/seq_lib/spi_device_tpm_base_vseq.sv b/hw/ip/spi_device/dv/env/seq_lib/spi_device_tpm_base_vseq.sv
+index 84c819b..f65e87c 100644
+--- a/hw/ip/spi_device/dv/env/seq_lib/spi_device_tpm_base_vseq.sv
++++ b/hw/ip/spi_device/dv/env/seq_lib/spi_device_tpm_base_vseq.sv
+@@ -166,7 +166,7 @@ class spi_device_tpm_base_vseq extends spi_device_base_vseq;
+                                     read_size == tpm_size;
+                                    })
+     `uvm_send(m_host_tpm_seq)
+-    payload_q = m_host_tpm_seq.rsp.data;
++    payload_q = type(payload_q)'(m_host_tpm_seq.rsp.data);
+
+     if ($urandom_range(0, 99) < allow_dummy_trans_pct) begin
+       spi_host_xfer_dummy_item();

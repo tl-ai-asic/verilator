@@ -25,3 +25,15 @@ The SoC debug controller runs the inherited CSR smoke cases. Its IP-specific `so
 The mailbox CSR reset and read/write sequences pass with the common register-model checks. Its transaction sequence, `mbx_smoke_vseq`, currently fails the TL-UL `pendingReqPerSrc_A` assertion at seed 1.
 
 The USB device smoke sends a SETUP request, transfers data over the USB pins, and checks the device responses against the scoreboard's reference model.
+
+The SPI device flash smoke runs with either of OpenTitan's SRAM implementations.
+Before running it at the pinned revision, apply the SPI array casts. IEEE
+1800-2017 sections 7.6 and 6.22.2 require equivalent element types for these
+whole unpacked-array assignments. The explicit casts convert between the
+two-state and four-state byte element types used by the SPI agent.
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/spi-array-casts.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_device_flash_mode_1r1w
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_device_flash_mode_2p
+```

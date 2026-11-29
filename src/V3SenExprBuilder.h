@@ -327,6 +327,28 @@ public:
         return term;
     }
 
+    // The first known value can emulate a transition from X only on the matching edge.
+    AstNodeExpr* initialEdge(const AstSenItem* itemp) {
+        const VEdgeType edge = itemp->edgeType();
+        if (!(edge == VEdgeType::ET_POSEDGE || edge == VEdgeType::ET_NEGEDGE
+              || edge == VEdgeType::ET_BOTHEDGE))
+            return nullptr;
+        AstNodeExpr* const senp = itemp->sensp();
+        FileLine* const flp = itemp->fileline();
+        AstNodeExpr* resultp;
+        if (edge == VEdgeType::ET_BOTHEDGE) {
+            resultp = new AstConst{flp, AstConst::BitTrue{}};
+        } else {
+            resultp = new AstSel{flp, getCurr(senp), 0, 1};
+            if (edge == VEdgeType::ET_NEGEDGE) resultp = new AstNot{flp, resultp};
+        }
+        resultp = wrapExprWithNullChecks(flp, resultp, nullableBases(senp));
+        if (AstNodeExpr* const condp = itemp->condp()) {
+            resultp = new AstAnd{flp, condp->cloneTreePure(false), resultp};
+        }
+        return resultp;
+    }
+
     // Build a sensitivity tree for one dynamic wait.
     std::pair<AstNodeExpr*, bool> buildDynamic(const AstSenTree* senTreep) {
         FileLine* const flp = senTreep->fileline();

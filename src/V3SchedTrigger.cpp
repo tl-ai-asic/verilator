@@ -691,13 +691,16 @@ TriggerKit TriggerKit::create(AstNetlist* netlistp,  //
         trigps.emplace_back(pair.first);
 
         // Add initialization time trigger
-        if (pair.second || v3Global.opt.xInitialEdge()) {
+        AstNodeExpr* const initialp = pair.second ? new AstConst{flp, AstConst::BitTrue{}}
+                                      : v3Global.opt.xInitialEdge()
+                                          ? senExprBuilder.initialEdge(senItemp)
+                                          : nullptr;
+        if (initialp) {
             const int wrdIndex = static_cast<int>(i / WORD_SIZE);
             const int bitIndex = static_cast<int>(i % WORD_SIZE);
             AstNodeExpr* const wordp = new AstArraySel{flp, wr(kit.m_vscp), wrdIndex};
             AstNodeExpr* const lhsp = new AstSel{flp, wordp, bitIndex, 1};
-            AstNodeExpr* const rhsp = new AstConst{flp, AstConst::BitTrue{}};
-            initialTrigsp = AstNode::addNext(initialTrigsp, new AstAssign{flp, lhsp, rhsp});
+            initialTrigsp = AstNode::addNext(initialTrigsp, new AstAssign{flp, lhsp, initialp});
         }
 
         // Add a debug statement for this trigger

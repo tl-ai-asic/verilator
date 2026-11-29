@@ -1391,20 +1391,28 @@ class SvaNfaBuilder final {
                                                           << "' in complex property expression");
             return BuildResult::failWithError();
         }
-        AstNodeExpr* const lhsp = nodep->lhsp();
-        AstNodeExpr* const rhsp = nodep->rhsp();
+        AstNodeExpr* lhsBitp = nodep->lhsp();
+        AstNodeExpr* const rhsBitp = nodep->rhsp();
         const auto hasSeq = [](const AstNodeExpr* ep) {
             return ep->exists([](const AstNodeExpr* np) { return np->isMultiCycleSva(); });
         };
-        if (hasSeq(lhsp) || hasSeq(rhsp)) {
+        bool delayed = false;
+        if (const AstSExpr* const seqp = VN_CAST(lhsBitp, SExpr)) {
+            const AstDelay* const delayp = VN_CAST(seqp->delayp(), Delay);
+            if (!nodep->isOverlapping() && (!seqp->preExprp() || seqp->preExprp()->isOne())
+                && delayp && delayp->isCycleDelay() && !delayp->isRangeDelay()
+                && delayp->lhsp()->isOne()) {
+                delayed = true;
+                lhsBitp = seqp->exprp();
+            }
+        }
+        if (hasSeq(lhsBitp) || hasSeq(rhsBitp)) {
             nodep->v3warn(E_UNSUPPORTED, "Unsupported: '" << nodep->verilogKwd()
                                                           << "' in complex property expression");
             return BuildResult::failWithError();
         }
 
-        const bool ov = nodep->isOverlapping();
-        AstNodeExpr* const lhsBitp = nodep->lhsp();
-        AstNodeExpr* const rhsBitp = nodep->rhsp();
+        const bool ov = nodep->isOverlapping() || delayed;
         // p hoist count: continue, require (ov: 1 use; nov: 1 use). At least 2 uses.
         AstVar* const pHoistp = tryHoistSampled(lhsBitp, flp, 2);
         // q hoist count: continue (1) + require nov (1) = 2; ov: continue only (1).
@@ -1416,7 +1424,16 @@ class SvaNfaBuilder final {
         waitRp->m_strongPending = nodep->isStrong() && !m_noEosFailure;
 
         // Entry and back-loop Links carry no condition; throughout-folding still applies.
-        guardedLink(entryVtxp, waitCp, flp);
+        SvaStateVertex* mergep = nullptr;
+        if (delayed) {
+            // (##1 p) until q matches immediately on q. Otherwise the next tick
+            // starts p until_with q, including the terminating tick's p obligation.
+            mergep = scopedCreateVertex();
+            guardedLink(entryVtxp, mergep, sampledClone(rhsBitp), flp);
+            guardedEdge(entryVtxp, waitRp, new AstLogNot{flp, sampledClone(rhsBitp)}, flp);
+        } else {
+            guardedLink(entryVtxp, waitCp, flp);
+        }
         guardedLink(waitRp, waitCp, flp);
 
         // Continue clocked edge: p && !q advances to next-cycle wait.
@@ -1445,6 +1462,11 @@ class SvaNfaBuilder final {
                 = new AstLogAnd{flp, lhsBitp->cloneTreePure(false), rhsBitp->cloneTreePure(false)};
         } else {
             acceptCondp = rhsBitp->cloneTreePure(false);
+        }
+        if (mergep) {
+            guardedLink(waitCp, mergep, sampledClone(acceptCondp), flp);
+            VL_DO_DANGLING(acceptCondp->deleteTree(), acceptCondp);
+            return {mergep, nullptr, {}};
         }
         return {waitCp, acceptCondp, {}};
     }

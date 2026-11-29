@@ -84,7 +84,7 @@ def main():
          "+define+UVM", "+define+UVM_NO_DEPRECATED", "+define+UVM_REGEX_NO_DPI",
          "+define+UVM_REG_ADDR_WIDTH=32",
          "+define+UVM_REG_DATA_WIDTH=32", "+define+UVM_REG_BYTENABLE_WIDTH=4",
-         "+define+SIMULATION", "+define+DUT_HIER=tb.dut", f"+incdir+{uvm}",
+         "+define+SIMULATION", "+define+DUT_HIER=tb.dut", *case.get("build_opts", []), f"+incdir+{uvm}",
          "-CFLAGS", shlex.join([f"-I{compat}", f"-I{uvm / 'dpi'}", f"-I{backend}"]),
          uvm / "uvm_pkg.sv", "-f", core.replace(":", "_") + ".scr", compat / "uvm_dpi.cc"],
         work, env, out / "compile.log")
