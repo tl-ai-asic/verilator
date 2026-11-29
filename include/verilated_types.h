@@ -883,8 +883,8 @@ public:
 
     template <std::size_t N_Out>
     class SliceRef final {
-        VlQueue& m_queue;
-        const int32_t m_loIdx;
+        VlQueue& m_queue;  // Dynamic array written through the slice
+        const int32_t m_loIdx;  // Index of the first element in the slice
 
     public:
         SliceRef(VlQueue& queue, int32_t loIdx)

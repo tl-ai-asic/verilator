@@ -69,7 +69,7 @@ class TaskFTaskVertex final : public TaskBaseVertex {
     // Every task gets a vertex, and we link tasks together based on funcrefs.
     AstNodeFTask* const m_nodep;
     AstCFunc* m_cFuncp = nullptr;  // Function created for this task
-    TaskCapturedVars m_captures;
+    TaskCapturedVars m_captures;  // External variables passed to the non-inlined function
     bool m_noInlineByRef = false;  // A reference actual needs a C++ lvalue
     bool m_needsNonInlineCFunc = false;  // Needs CFunc for selected non-inlined call sites
 
