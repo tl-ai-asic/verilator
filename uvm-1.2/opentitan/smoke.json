@@ -23,6 +23,7 @@
     "spi_device_flash_mode_2p": {"ip": "spi_device", "sequence": "spi_device_flash_mode_vseq", "build_opts": ["+define+SRAM_TYPE=spi_device_pkg::SramType2p", "--x-initial-edge"], "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "spi_host_smoke": {"ip": "spi_host", "core": "lowrisc:dv:spi_host_sim:1.0", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "sysrst_ctrl_smoke": {"ip": "sysrst_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+    "tlul_xbar_peri_smoke": {"ip": "tlul", "core": "lowrisc:dv:top_earlgrey_xbar_peri_sim:0.1", "test_class": "xbar_base_test", "sequence": "xbar_smoke_vseq", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "uart_smoke": {"ip": "uart", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "usbdev_smoke": {"ip": "usbdev"}
   }

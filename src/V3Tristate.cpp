@@ -544,6 +544,7 @@ class TristateVisitor final : public TristateBaseVisitor {
     VStrength m_currentStrength = VStrength::STRONG;  // Current strength of assignment,
                                                       // Used only on LHS of assignment
     AstDelay* m_currentDelayp = nullptr;  // Delay of assignment currently collecting LHS drivers
+    bool m_forceLhs = false;  // Force/release overrides the resolved value
     const AstNode* m_logicp = nullptr;  // Current logic being built
     AstNodeAssign* m_assignp = nullptr;  // Current assignment
     const AstNodeProcedure* m_procedurep = nullptr;  // Current procedural process
@@ -2212,6 +2213,18 @@ class TristateVisitor final : public TristateBaseVisitor {
             iterateAndNextNull(nodep->lhsp());
         }
     }
+    void visit(AstAssignForce* nodep) override {
+        iterateAndNextNull(nodep->rhsp());
+        VL_RESTORER(m_forceLhs);
+        m_forceLhs = true;
+        iterateAndNextNull(nodep->lhsp());
+        checkUnhandled(nodep);
+    }
+    void visit(AstRelease* nodep) override {
+        VL_RESTORER(m_forceLhs);
+        m_forceLhs = true;
+        iterateChildren(nodep);
+    }
     void visit(AstAssignW* nodep) override { visitAssign(nodep); }
     void visit(AstAssign* nodep) override { visitAssign(nodep); }
     void visit(AstAssignDly* nodep) override { visitAssign(nodep); }
@@ -2662,6 +2675,8 @@ class TristateVisitor final : public TristateBaseVisitor {
     void handleNodeVarRef(AstNodeVarRef* nodep) {
         UINFO(9, dbgState() << nodep);
         UASSERT_OBJ(nodep->varp(), nodep, "Unlinked");
+        // V3Force applies the override after ordinary net resolution.
+        if (m_forceLhs && nodep->access().isWriteOrRW()) return;
         if (m_graphing) {
             if (nodep->access().isWriteOrRW()) associateLogic(nodep, nodep->varp());
             if (nodep->access().isReadOrRW()) associateLogic(nodep->varp(), nodep);

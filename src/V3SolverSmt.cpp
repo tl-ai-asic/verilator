@@ -1004,8 +1004,8 @@ class ConstraintExprVisitor final : public VNVisitor {
 
     void createSolverArrayHandle(AstVar* const varp, AstClassRefDType* elemClassRefDtp,
                                  AstNodeModule* const classOrPackagep,
-                                 const bool isUnpackedClassRefArray,
-                                 const std::string& smtName) const {
+                                 const bool isUnpackedClassRefArray, const std::string& smtName,
+                                 AstBegin* const initp) const {
         FileLine* const fl = varp->fileline();
         AstClass* const elemClassp = elemClassRefDtp->classp();
         AstNodeModule* const varClassp = VN_AS(varp->user2p(), NodeModule);
@@ -1058,13 +1058,13 @@ class ConstraintExprVisitor final : public VNVisitor {
             fl, new AstVarRef{fl, iterVarp, VAccess::WRITE},
             new AstAdd{fl, new AstConst{fl, 1}, new AstVarRef{fl, iterVarp, VAccess::READ}}});
 
-        varp->user3(true);
-        AstBegin* initp = m_inlineInitBlockp;
-        if (!initp) {
-            AstNodeFTask* const taskp = VN_AS(m_memberMap.findMember(varClassp, "new"), NodeFTask);
-            UASSERT_OBJ(taskp, varClassp, "No new() in class");
-            initp = newInitBlockp(taskp);
-        }
+        // pre_randomize can replace handles, including those in a fixed-size array.
+        AstCMethodHard* const clearp = new AstCMethodHard{
+            fl, new AstVarRef{fl, VN_AS(m_genp->user2p(), NodeModule), m_genp, VAccess::READWRITE},
+            VCMethod::RANDOMIZER_CLEAR_VAR_MEMBERS,
+            new AstCExpr{fl, AstCExpr::Pure{}, "\"" + smtName + "\""}};
+        clearp->dtypeSetVoid();
+        initp->addStmtsp(clearp->makeStmt());
         // At the beginning, so declared before referenced
         initp->addDeclsp(iterVarp);
         if (assocDtp) {
@@ -1431,8 +1431,10 @@ class ConstraintExprVisitor final : public VNVisitor {
             // change after construction, including inside a fixed-size outer dimension.
             const bool mutableShape = varp->dtypep()->skipRefp()->isNonPackedArray()
                                       && !varp->dtypep()->isStreamableFixedAggregate();
-            AstBegin* const initp = getInitp(
-                varp, memberRefp || structSelOrCMeth || foreignStatic || mutableShape, classp);
+            AstBegin* const initp = getInitp(varp,
+                                             memberRefp || structSelOrCMeth || foreignStatic
+                                                 || mutableShape || isClassRefArray,
+                                             classp);
             if (m_nestedAccessp) {
                 AstStmtExpr* const writeVarStmtp = m_nestedAccessp->makeWriteVarStmt(varp, m_genp);
                 addRegistrationStmt(writeVarStmtp, initp);
@@ -1443,7 +1445,7 @@ class ConstraintExprVisitor final : public VNVisitor {
                 if (varp->isRandC()) markRandc(varp, smtName, initp);
             } else if (isClassRefArray && !memberRefp) {
                 createSolverArrayHandle(varp, elemClassRefDtp, classOrPackagep,
-                                        isUnpackedClassRefArray, smtName);
+                                        isUnpackedClassRefArray, smtName, initp);
             } else {
                 createSolverVarHandle(varp, structSelOrCMeth, isGlobalConstrained, foreignStatic,
                                       randMode, memberRefp, smtName, classOrPackagep, classp,
@@ -4027,6 +4029,10 @@ class SolverSmtLowering final : public V3SolverLowering {
     }
 
     static void copyVariableRegistrations(AstFunc* const sourcep, AstFunc* const targetp) {
+        std::unordered_set<std::string> blockNames;
+        for (const AstNodeStmt* const stmtp : targetp->stmtspList()) {
+            if (VN_IS(stmtp, Begin)) blockNames.insert(stmtp->name());
+        }
         for (AstNodeStmt* const stmtp : sourcep->stmtspList()) {
             bool hasRegistration = false;
             bool foundClearConstraints = false;
@@ -4041,7 +4047,11 @@ class SolverSmtLowering final : public V3SolverLowering {
             });
             UASSERT_OBJ(!(hasRegistration && foundClearConstraints), stmtp,
                         "Block containing both variable registration and constraint clearing");
-            if (hasRegistration) targetp->addStmtsp(stmtp->cloneTree(false));
+            // An intermediate base may already have registered the same ancestor's fields.
+            if (hasRegistration
+                && (!VN_IS(stmtp, Begin) || blockNames.insert(stmtp->name()).second)) {
+                targetp->addStmtsp(stmtp->cloneTree(false));
+            }
             if (foundClearConstraints) break;
         }
     }

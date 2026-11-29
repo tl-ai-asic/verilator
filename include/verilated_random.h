@@ -716,15 +716,19 @@ public:
         }
     }
 
-    // Element storage and keys may change between solves or when a class is copied.
-    template <typename T>
-    void register_struct_array(T& var, const char* name, int dimension, uint32_t randmodeIdx) {
+    // Remove registrations whose storage or keys may change between solves.
+    void clear_var_members(const char* name) {
         const std::string prefix = std::string{name} + ".";
         auto it = m_vars.lower_bound(prefix);
         while (it != m_vars.end() && it->first.compare(0, prefix.size(), prefix) == 0) {
             if (it->second->dimension()) clear_arr_table(it->first);
             it = m_vars.erase(it);
         }
+    }
+
+    template <typename T>
+    void register_struct_array(T& var, const char* name, int dimension, uint32_t randmodeIdx) {
+        clear_var_members(name);
         record_struct_arr(var, name, dimension, {}, {}, randmodeIdx);
     }
 

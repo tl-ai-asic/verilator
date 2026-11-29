@@ -57,3 +57,10 @@ when that sequence requests it.
 git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/i2c-coverage-and-assertion.patch"
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" i2c_host_smoke
 ```
+
+The TL-UL smoke runs the Earl Grey peripheral crossbar's upstream host and
+device sequences with the transaction scoreboard enabled.
+
+```sh
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" tlul_xbar_peri_smoke
+```

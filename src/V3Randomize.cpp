@@ -1011,7 +1011,7 @@ class CaptureVisitor final : public VNVisitor {
         if (refIsXref) return CaptureMode::CAP_VALUE | CaptureMode::CAP_F_XREF;
         if (varIsConstraintIterator) return CaptureMode::CAP_NO;
         if (varIsFuncLocal && varHasAutomaticLifetime) return CaptureMode::CAP_VALUE;
-        if (varIsParam) return CaptureMode::CAP_VALUE;
+        if (varIsParam || VN_IS(varModp, Package)) return CaptureMode::CAP_VALUE;
         // Static var in function (will not be inlined, because it's in class)
         if (callerIsClass && varIsFuncLocal) return CaptureMode::CAP_VALUE;
         // Static class members in static context don't need 'this' capture;
