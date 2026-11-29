@@ -65,6 +65,7 @@ class ScopeVisitor final : public VNVisitor {
     // Varrefs-in-scopes needing fixup when done
     std::vector<std::pair<AstVarRef*, AstScope*>> m_varRefScopes;
     std::vector<AstScope*> m_scopes;  // Scopes awaiting attachment to their modules
+    std::vector<AstInitial*> m_programInitials;  // Scoped initial procedures in programs
     std::vector<AstRtmdHier*> m_classRtmdps;  // Descriptors of classes, to place at the root
 
     // METHODS
@@ -93,6 +94,34 @@ class ScopeVisitor final : public VNVisitor {
         nodep->user2p(clonep);
         m_scopep->addBlocksp(clonep);
         return clonep;
+    }
+
+    // IEEE 1800-2023 24.7: When the last initial procedure in the last
+    // program instance completes, the simulation finishes.
+    void addProgramCompletion(AstTopScope* topScopep) {
+        if (m_programInitials.empty()) return;
+        AstVarScope* const pendingp = topScopep->createTemp("__VprogramInitialsPending", 32);
+        FileLine* const topFlp = topScopep->fileline();
+        topScopep->scopep()->addBlocksp(new AstInitialStatic{
+            topFlp,
+            new AstAssign{topFlp, new AstVarRef{topFlp, pendingp, VAccess::WRITE},
+                          new AstConst{topFlp, static_cast<uint32_t>(m_programInitials.size())}}});
+        for (AstInitial* const initialp : m_programInitials) {
+            FileLine* const flp = initialp->fileline();
+            initialp->addStmtsp(
+                new AstAssign{flp, new AstVarRef{flp, pendingp, VAccess::WRITE},
+                              new AstSub{flp, new AstVarRef{flp, pendingp, VAccess::READ},
+                                         new AstConst{flp, 1U}}});
+            AstNodeExpr* const finishedp = new AstEq{
+                flp, new AstVarRef{flp, pendingp, VAccess::READ}, new AstConst{flp, 0U}};
+            AstCExpr* const runningp
+                = new AstCExpr{flp,
+                               "!Verilated::threadContextp()->finishPending() && "
+                               "!Verilated::threadContextp()->gotFinish()",
+                               1};
+            initialp->addStmtsp(
+                new AstIf{flp, new AstLogAnd{flp, finishedp, runningp}, new AstFinish{flp}});
+        }
     }
 
     void cleanupVarRefs() {
@@ -145,6 +174,7 @@ class ScopeVisitor final : public VNVisitor {
         }
         if (v3Global.opt.mtasks()) V3Control::applyThreadsGroupWorkers(m_scopes);
         cleanupVarRefs();
+        addProgramCompletion(nodep->topScopep());
     }
     void visit(AstNodeModule* nodep) override {
         // Create required blocks and add to module
@@ -260,7 +290,15 @@ class ScopeVisitor final : public VNVisitor {
         m_procedurep = nodep;
         UINFO(4, "    Move " << nodep);
         // We iterate under the *clone*
-        iterateChildren(cloneOrMove(nodep));
+        AstNodeProcedure* const clonep = cloneOrMove(nodep);
+        iterateChildren(clonep);
+        if (const AstModule* const modp = VN_CAST(m_modp, Module)) {
+            if (modp->isProgram()) {
+                if (AstInitial* const initialp = VN_CAST(clonep, Initial)) {
+                    m_programInitials.push_back(initialp);
+                }
+            }
+        }
     }
     void visit(AstAlias* nodep) override {
         // Add to list of blocks under this scope

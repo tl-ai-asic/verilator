@@ -842,11 +842,30 @@ void schedule(AstNetlist* netlistp) {
     }
 
     const auto& preTreeps = getSenTreesUsedBy({&logicRegions.m_pre});
-    const auto& senTreeps = getSenTreesUsedBy({&logicRegions.m_act,  //
-                                               &logicRegions.m_nba,  //
-                                               &logicRegions.m_obs,  //
-                                               &logicRegions.m_react,  //
-                                               &timingKit.m_procList});
+    auto senTreeps = getSenTreesUsedBy({&logicRegions.m_act,  //
+                                        &logicRegions.m_nba,  //
+                                        &logicRegions.m_obs,  //
+                                        &logicRegions.m_react,  //
+                                        &timingKit.m_procList});
+    // Detect VPI writes that occur during evaluation, including between #0 delays.
+    // Only sample variables that feed replicated combinational logic.
+    std::unordered_map<const AstVarScope*, AstSenTree*> vpiChangeTrees;
+    for (const ProcessList* const logicp : {&logicRegions.m_act, &logicReplicas.m_act}) {
+        for (const Process& process : *logicp) {
+            process.m_procp->foreach([&](AstVarRef* refp) {
+                if (!refp->access().isReadOrRW() || !util::isVpiWritable(refp->varp())) return;
+                if (!process.m_implicitSen.count(refp->varScopep())) return;
+                const auto entry = vpiChangeTrees.emplace(refp->varScopep(), nullptr);
+                if (!entry.second) return;
+                FileLine* const flp = refp->fileline();
+                AstVarRef* const readp = new AstVarRef{flp, refp->varScopep(), VAccess::READ};
+                AstSenTree* const treep
+                    = new AstSenTree{flp, new AstSenItem{flp, VEdgeType::ET_CHANGED, readp}};
+                entry.first->second = treep;
+                senTreeps.push_back(treep);
+            });
+        }
+    }
     const TriggerKit trigKit
         = TriggerKit::create(netlistp, staticp, senExprBuilder, preTreeps, senTreeps, "act",
                              extraTriggers, false, v3Global.usesTiming());
@@ -883,6 +902,10 @@ void schedule(AstNetlist* netlistp) {
               auto it = timingTriggers.find(vscp);
               if (it != timingTriggers.end())
                   triggers.insert(it->second.begin(), it->second.end());
+              const auto vpiIt = vpiChangeTrees.find(vscp);
+              if (vpiIt != vpiChangeTrees.end()) {
+                  triggers.insert(trigKit.senItem2TrigIdx(vpiIt->second->sensesp()));
+              }
               if (vscp->varp()->isWrittenByDpi()) {
                   triggers.insert(trigKit.extraTriggerIndex(dpiExportTriggerIndex));
               }
@@ -945,6 +968,8 @@ void schedule(AstNetlist* netlistp) {
 
     // Step 17: Add neccessary evaluation before awaits
     beforeTrigVisitor(netlistp, senExprBuilder, trigKit);
+
+    for (const auto& entry : vpiChangeTrees) entry.second->deleteTree();
 
     // Step 18: Clean up
     netlistp->clearStlFirstIterationp();

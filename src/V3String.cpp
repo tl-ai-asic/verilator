@@ -229,11 +229,12 @@ string VString::unquoteSVString(const string& text, string& errOut) {
                     newtext
                         += static_cast<char>(16 * vl_decodexdigit(cp[1]) + vl_decodexdigit(cp[2]));
                     cp += 2;
-                } else if (std::isalnum(*cp)) {
+                } else if (*cp == 'x') {
                     errOut = "Unknown escape sequence: \\";
                     errOut += *cp;
                     break;
                 } else {
+                    // IEEE 1800-2023 5.9.1: Other escaped characters are literal.
                     newtext += *cp;
                 }
             }

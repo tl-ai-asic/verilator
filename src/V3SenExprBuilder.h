@@ -34,9 +34,7 @@ public:
         std::vector<AstNodeStmt*> m_inits;  // Initialization statements for previous values
         std::vector<AstNodeStmt*> m_preUpdates;  // Pre update assignments
         std::vector<AstNodeStmt*> m_postUpdates;  // Post update assignments
-        // Aliases of destructive post updates (for example event clearFired) that may need
-        // to run once before entering a fresh dynamic wait loop.
-        std::vector<AstNodeStmt*> m_destructivePostUpdates;
+        bool m_hasEvents = false;  // Evaluate all dynamic waiters before clearing fired state
         std::vector<AstVar*> m_vars;  // Created temporary variables
     };
 
@@ -231,7 +229,8 @@ private:
         return prevp;
     }
 
-    std::pair<AstNodeExpr*, bool> createTerm(const AstSenItem* senItemp) {
+    std::pair<AstNodeExpr*, bool> createTerm(const AstSenItem* senItemp,
+                                             AstVarScope* const stampVscp) {
         FileLine* const flp = senItemp->fileline();
         AstNodeExpr* const senp = senItemp->sensp();
 
@@ -292,11 +291,12 @@ private:
             clearp->dtypeSetVoid();
             AstNodeStmt* const clearStmtp = wrapStmtWithNullChecks(flp, clearp->makeStmt(), bases);
             m_results.m_postUpdates.push_back(clearStmtp);
-            m_results.m_destructivePostUpdates.push_back(clearStmtp);
 
-            // Get 'fired' state
+            // A freshly armed waiter must ignore a firing that predates its registration.
             AstCMethodHard* const callp
-                = new AstCMethodHard{flp, currp(), VCMethod::EVENT_IS_FIRED};
+                = stampVscp ? new AstCMethodHard{flp, currp(), VCMethod::EVENT_FIRED_AFTER,
+                                                 new AstVarRef{flp, stampVscp, VAccess::READ}}
+                            : new AstCMethodHard{flp, currp(), VCMethod::EVENT_IS_FIRED};
             callp->dtypeSetBit();
             AstNodeExpr* const firedp = wrapExprWithNullChecks(flp, callp, bases);
             // Do not trigger user named-event processes after $finish.
@@ -318,21 +318,33 @@ private:
 public:
     // Returns the expression computing the trigger, and a bool indicating that
     // this trigger should be fired on the first evaluation (at initialization)
-    std::pair<AstNodeExpr*, bool> build(const AstSenItem* senItemp) {
-        auto term = createTerm(senItemp);
+    std::pair<AstNodeExpr*, bool> build(const AstSenItem* senItemp,
+                                        AstVarScope* const stampVscp = nullptr) {
+        auto term = createTerm(senItemp, stampVscp);
         if (AstNodeExpr* const condp = senItemp->condp()) {
             term.first = new AstAnd{senItemp->fileline(), condp->cloneTreePure(false), term.first};
         }
         return term;
     }
 
-    // Like above, but for a whole SenTree
-    std::pair<AstNodeExpr*, bool> build(const AstSenTree* senTreep) {
+    // Build a sensitivity tree for one dynamic wait.
+    std::pair<AstNodeExpr*, bool> buildDynamic(const AstSenTree* senTreep) {
         FileLine* const flp = senTreep->fileline();
         AstNodeExpr* resultp = nullptr;
         bool firedAtInitialization = false;
+        AstVarScope* stampVscp = nullptr;
         for (AstSenItem* const senItemp : senTreep->sensespList()) {
-            const auto& pair = build(senItemp);
+            if (senItemp->edgeType() == VEdgeType::ET_EVENT && !stampVscp) {
+                AstNodeExpr* const stampp = new AstCExpr{flp, "vlSymsp->__Vm_eventSequence", 64};
+                stampVscp = crateTemp(stampp);
+                // The timestamp is private to this wait and cannot drive other processes.
+                stampVscp->varp()->setIgnoreSchedWrite();
+                m_results.m_hasEvents = true;
+                AstAssign* const samplep
+                    = new AstAssign{flp, new AstVarRef{flp, stampVscp, VAccess::WRITE}, stampp};
+                m_results.m_inits.push_back(samplep);
+            }
+            const auto& pair = build(senItemp, stampVscp);
             if (AstNodeExpr* termp = pair.first) {
                 resultp = resultp ? new AstOr{flp, resultp, termp} : termp;
                 firedAtInitialization |= pair.second;

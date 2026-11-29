@@ -81,6 +81,11 @@ inline void collectForceReadEdgeIgnores(const AstNodeProcedure* nodep, VarScopeS
     });
 }
 
+inline bool isVpiWritable(const AstVar* varp) {
+    return v3Global.opt.vpi() && varp->isSigUserRWPublic() && !varp->isSc()
+           && !varp->vlEnumType().empty();
+}
+
 // Compute the implicit sensitivities of the given combinational process
 std::unordered_set<const AstVarScope*> computeImplicitSensitivities(const AstNodeProcedure* procp);
 }  // namespace util

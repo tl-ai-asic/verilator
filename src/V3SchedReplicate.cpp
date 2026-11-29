@@ -149,8 +149,11 @@ public:
         }
         // Currently we always execute suspendable processes at the beginning of
         // the act region, which means combinational logic driven from a suspendable
-        // processes must be present in the 'act' region
-        if (varp()->isWrittenBySuspendable()) addDrivingRegions(ACTIVE);
+        // processes must be present in the 'act' region. VPI writes from a running
+        // process can also update signals after input combinational evaluation.
+        if (varp()->isWrittenBySuspendable() || util::isVpiWritable(varp())) {
+            addDrivingRegions(ACTIVE);
+        }
     }
     AstVarScope* vscp() const { return m_vscp; }
     AstVar* varp() const { return m_vscp->varp(); }

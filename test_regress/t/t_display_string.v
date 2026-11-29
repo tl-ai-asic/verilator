@@ -12,6 +12,7 @@ module t;
   string bar = foo(1);
   localparam string pbar = foo(1);
   initial begin
+    if ("\NUM_TRANS" != "NUM_TRANS") $stop;
     // verilog_format: off
     $write("String: "); $display("'          1'");
     $write("foo(1): "); $display(foo(1));

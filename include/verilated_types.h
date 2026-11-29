@@ -438,7 +438,8 @@ class VlEventBase VL_NOT_FINAL {
 public:
     virtual ~VlEventBase() = default;
 
-    virtual void fire() = 0;
+    virtual void fire(uint64_t sequence) = 0;
+    virtual bool firedAfter(uint64_t sequence) const = 0;
     virtual bool isFired() const = 0;
     virtual bool isTriggered() const = 0;
     virtual void clearFired() = 0;
@@ -447,6 +448,7 @@ public:
 
 class VlEvent final : public VlEventBase {
     // MEMBERS
+    uint64_t m_sequence = 0;  // Model sequence number of the last firing
     bool m_fired = false;  // Fired on this scheduling iteration
     bool m_triggered = false;  // Triggered state of event persisting until next time step
 
@@ -458,7 +460,11 @@ public:
     friend std::string VL_TO_STRING(const VlEvent& e);
     friend class VlAssignableEvent;
     // METHODS
-    void fire() override { m_fired = m_triggered = true; }
+    void fire(uint64_t sequence) override {
+        m_sequence = sequence;
+        m_fired = m_triggered = true;
+    }
+    bool firedAfter(uint64_t sequence) const override { return m_fired && m_sequence > sequence; }
     bool isFired() const override { return m_fired; }
     bool isTriggered() const override { return m_triggered; }
     void clearFired() override { m_fired = false; }
@@ -473,7 +479,8 @@ public:
     ~VlAssignableEvent() override = default;
 
     // METHODS
-    void fire() override { (*this)->m_fired = (*this)->m_triggered = true; }
+    void fire(uint64_t sequence) override { (*this)->fire(sequence); }
+    bool firedAfter(uint64_t sequence) const override { return (*this)->firedAfter(sequence); }
     bool isFired() const override { return (*this)->m_fired; }
     bool isTriggered() const override { return (*this)->m_triggered; }
     void clearFired() override { (*this)->m_fired = false; }

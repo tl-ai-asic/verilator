@@ -1431,10 +1431,10 @@ class ParamProcessor final {
         const auto* const exprClassRefp = VN_CAST(exprp, ClassRefDType);
         const auto* const origClassRefp = VN_CAST(origp, ClassRefDType);
         if (!exprClassRefp || !origClassRefp) return false;
-        // Fast path: check user4p link (set when template was deparameterized with defaults)
+        // The default clone describes an unparameterized reference to the template.
         const AstNodeModule* const defaultClonep
             = VN_CAST(origClassRefp->classp()->user4p(), Class);
-        if (defaultClonep && defaultClonep == exprClassRefp->classp()) return true;
+        if (!origClassRefp->paramsp() && defaultClonep == exprClassRefp->classp()) return true;
         // Skip the comparison when the default's $bits/$size reads another type parameter, as
         // deparameterizing it below would resolve that shared type at the wrong width (#7711).
         if (defaultParamsHaveTypeQueryOnParamType(origClassRefp)) return false;

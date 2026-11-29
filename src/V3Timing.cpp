@@ -83,7 +83,7 @@ VL_DEFINE_DEBUG_FUNCTIONS;
 
 // ######################################################################
 
-enum NodeFlag : uint8_t {
+enum NodeFlag : uint16_t {
     T_SUSPENDEE = 1 << 0,  // Suspendable (due to dependence on another suspendable)
     T_SUSPENDER = 1 << 1,  // Suspendable due to a timing control (own or in a callee)
     T_ALLOCS_PROC = 1 << 2,  // Can allocate VlProcess
@@ -92,6 +92,7 @@ enum NodeFlag : uint8_t {
     T_HAS_PROC = 1 << 5,  // Has VlProcess argument in the signature
     T_NBA_UPDATE = 1 << 6,  // Fork branch of a pending NBA update, which is not a subprocess
     T_DPI_CALL = 1 << 7,  // Calls a context DPI imported task, directly or indirectly
+    T_CAN_FINISH = 1 << 8,  // May execute $finish, directly or indirectly
 };
 
 enum ForkType : uint8_t {
@@ -107,9 +108,9 @@ enum PropagationType : uint8_t {
 };
 
 // Add timing flag to a node
-static void addFlags(AstNode* const nodep, uint8_t flags) { nodep->user2Or(flags); }
+static void addFlags(AstNode* const nodep, uint16_t flags) { nodep->user2Or(flags); }
 // Check if a node has ALL of the expected flags set
-static bool hasFlags(AstNode* const nodep, uint8_t flags) { return !(~nodep->user2() & flags); }
+static bool hasFlags(AstNode* const nodep, uint16_t flags) { return !(~nodep->user2() & flags); }
 
 static AstDeferredAssertFlush* takeDeferredAssertFlush(AstNode* nodep) {
     AstDeferredAssertFlush* const flushp = VN_CAST(nodep, DeferredAssertFlush);
@@ -281,6 +282,13 @@ class TimingSuspendableVisitor final : public VNVisitor {
         }
         iterateChildren(nodep);
     }
+    void markCanFinish() {
+        if (!m_procp) return;
+        addFlags(m_procp, T_CAN_FINISH);
+        getSuspendDepVtx(m_procp);
+    }
+    void visit(AstFinish*) override { markCanFinish(); }
+    void visit(AstFinishFork*) override { markCanFinish(); }
     void visit(AstDisableFork* nodep) override {
         visit(static_cast<AstNode*>(nodep));
         addFlags(m_procp, T_FORCES_PROC | T_NEEDS_PROC);
@@ -461,6 +469,7 @@ public:
         for (V3GraphVertex& vtx : m_suspGraph.vertices()) {
             DepVtx& depVtx = static_cast<DepVtx&>(vtx);
             if (hasFlags(depVtx.nodep(), T_SUSPENDEE)) propagateFlags(&depVtx, T_SUSPENDEE);
+            if (hasFlags(depVtx.nodep(), T_CAN_FINISH)) propagateFlags(&depVtx, T_CAN_FINISH);
             if (hasFlags(depVtx.nodep(), T_DPI_CALL)) propagateFlags(&depVtx, T_DPI_CALL);
             if (hasFlags(depVtx.nodep(), T_SUSPENDER)) propagateFlags(&depVtx, T_SUSPENDER);
         }
@@ -541,6 +550,8 @@ class TimingControlVisitor final : public VNVisitor {
     AstScope* m_scopep = nullptr;  // Current scope
     AstActive* m_activep = nullptr;  // Current active
     AstNode* m_procp = nullptr;  // NodeProcedure/CFunc/ForkItem we're under
+    AstJumpBlock* m_finishExitp = nullptr;  // Current process body to exit on $finish
+    bool m_insideExprStmt = false;  // Statements are emitted as an expression lambda
     bool m_hasProcess = false;  // True if current scope has a VlProcess handle available
     int m_forkCnt = 0;  // Number of forks inside a module
     bool m_underProcedure = false;  // True if we are under an always or initial
@@ -901,7 +912,78 @@ class TimingControlVisitor final : public VNVisitor {
         m_activep = nodep;
         iterateChildren(nodep);
     }
+    template <typename T_Proc>
+    AstJumpBlock* wrapFinishExit(T_Proc* procp) {
+        if (!hasFlags(procp, T_CAN_FINISH) || !procp->stmtsp()
+            || VN_IS(static_cast<AstNode*>(procp), Final)) {
+            return nullptr;
+        }
+        AstJumpBlock* const blockp
+            = new AstJumpBlock{procp->fileline(), procp->stmtsp()->unlinkFrBackWithNext()};
+        procp->addStmtsp(blockp);
+        return blockp;
+    }
+
+    void addFinishExit(AstNodeStmt* stmtp) {
+        if (m_insideExprStmt) return;
+        // Let coverage generated for completed statements and blocks run before exiting.
+        for (;;) {
+            while (const AstCoverInc* const incp = VN_CAST(stmtp->nextp(), CoverInc)) {
+                const std::string& page = incp->declp()->page();
+                if (!VString::startsWith(page, "v_line/")
+                    && !VString::startsWith(page, "v_branch/")) {
+                    break;
+                }
+                stmtp = VN_AS(stmtp->nextp(), CoverInc);
+                if (const AstAssign* const assignp = VN_CAST(stmtp->nextp(), Assign)) {
+                    const AstVarRef* const refp = VN_CAST(assignp->lhsp(), VarRef);
+                    if (refp
+                        && VString::startsWith(refp->varp()->origName(), "vlCoverageLineTrace_")) {
+                        stmtp = VN_AS(stmtp->nextp(), Assign);
+                    }
+                }
+            }
+            if (stmtp->nextp()) break;
+            AstNode* const parentp = stmtp->abovep();
+            if (parentp == m_finishExitp || parentp == m_procp) return;
+            if (!VN_IS(parentp, If) && !VN_IS(parentp, JumpBlock)
+                && !VN_IS(parentp, CLocalScope)) {
+                break;
+            }
+            stmtp = VN_AS(parentp, NodeStmt);
+        }
+        FileLine* const flp = stmtp->fileline();
+        AstNodeStmt* exitp = nullptr;
+        if (m_finishExitp) {
+            exitp = new AstJumpGo{flp, m_finishExitp};
+        } else if (AstCFunc* const funcp = VN_CAST(m_procp, CFunc)) {
+            if (hasFlags(funcp, T_SUSPENDEE)) {
+                exitp = new AstCStmt{flp, "co_return;"};
+            } else {
+                exitp
+                    = new AstCStmt{flp, funcp->rtnTypeVoid() == "void" ? "return;" : "return {};"};
+            }
+        } else {
+            return;
+        }
+        AstCExpr* const pendingp = new AstCExpr{flp,
+                                                "(Verilated::threadContextp()->finishPending() || "
+                                                "Verilated::threadContextp()->gotFinish()) && "
+                                                "!Verilated::threadContextp()->executingFinal()",
+                                                1};
+        stmtp->addNextHere(new AstIf{flp, pendingp, exitp});
+    }
+
+    void visit(AstFinish* nodep) override { addFinishExit(nodep); }
+    void visit(AstExprStmt* nodep) override {
+        VL_RESTORER(m_insideExprStmt);
+        m_insideExprStmt = true;
+        iterateChildren(nodep);
+    }
+
     void visit(AstNodeProcedure* nodep) override {
+        VL_RESTORER(m_finishExitp);
+        m_finishExitp = wrapFinishExit(nodep);
         VL_RESTORER(m_procp);
         VL_RESTORER(m_hasProcess);
         m_procp = nodep;
@@ -924,6 +1006,8 @@ class TimingControlVisitor final : public VNVisitor {
         }
     }
     void visit(AstAlways* nodep) override {
+        VL_RESTORER(m_finishExitp);
+        m_finishExitp = wrapFinishExit(nodep);
         if (v3Global.usesSuspendableExports() && hasFlags(nodep, T_DPI_CALL)) {
             nodep->v3warn(E_UNSUPPORTED,
                           "Unsupported: Potentially suspending DPI import in always process.");
@@ -974,8 +1058,11 @@ class TimingControlVisitor final : public VNVisitor {
         }
         // A suspendable 'always' is an 'initial forever', which stops on $finish
         AstLoop* const loopp = new AstLoop{flp};
-        loopp->addStmtsp(new AstLoopTest{
-            flp, loopp, new AstCExpr{flp, "VL_LIKELY(!vlSymsp->_vm_contextp__->gotFinish())", 1}});
+        const char* const loopCondp = m_finishExitp
+                                          ? "VL_LIKELY(!vlSymsp->_vm_contextp__->gotFinish() && "
+                                            "!vlSymsp->_vm_contextp__->finishPending())"
+                                          : "VL_LIKELY(!vlSymsp->_vm_contextp__->gotFinish())";
+        loopp->addStmtsp(new AstLoopTest{flp, loopp, new AstCExpr{flp, loopCondp, 1}});
         loopp->addStmtsp(nodep->stmtsp()->unlinkFrBackWithNext());
         AstInitial* const initialp = new AstInitial{flp, loopp};
         initialp->user1(true);  // Already processed
@@ -990,6 +1077,8 @@ class TimingControlVisitor final : public VNVisitor {
         VL_DO_DANGLING(pushDeletep(nodep->unlinkFrBack()), nodep);
     }
     void visit(AstCFunc* nodep) override {
+        VL_RESTORER(m_finishExitp);
+        m_finishExitp = nullptr;
         VL_RESTORER(m_procp);
         VL_RESTORER(m_hasProcess);
         m_procp = nodep;
@@ -1057,8 +1146,20 @@ class TimingControlVisitor final : public VNVisitor {
             return;
         }
 
+        if (nodep->user1SetOnce()) {
+            iterateChildren(nodep);
+            return;
+        }
+        if (hasFlags(funcp, T_CAN_FINISH)) {
+            // V3Task lowers SV calls to standalone statements or result assignments.
+            if (AstNodeStmt* const stmtp = VN_CAST(nodep->firstAbovep(), NodeStmt)) {
+                if (VN_IS(stmtp, StmtExpr) || VN_IS(stmtp, NodeAssign) || VN_IS(stmtp, CAwait)) {
+                    addFinishExit(stmtp);
+                }
+            }
+        }
         if (funcp->needsVlProcess()) m_hasProcess = true;
-        if (hasFlags(funcp, T_SUSPENDEE) && !nodep->user1SetOnce()) {  // If suspendable
+        if (hasFlags(funcp, T_SUSPENDEE)) {
             if (VN_IS(nodep, CNew)) {
                 if (VN_IS(nodep->dtypep(), VoidDType)) {
                     iterateChildren(nodep);
@@ -1203,14 +1304,10 @@ class TimingControlVisitor final : public VNVisitor {
             // Construct the sen expression for this sentree
             UASSERT_OBJ(m_senExprBuilderp, nodep, "No SenExprBuilder for this scope");
             auto* const assignp = new AstAssign{flp, new AstVarRef{flp, trigvscp, VAccess::WRITE},
-                                                m_senExprBuilderp->build(sentreep).first};
+                                                m_senExprBuilderp->buildDynamic(sentreep).first};
             // Get the SenExprBuilder results
             const SenExprBuilder::Results senResults = m_senExprBuilderp->getAndClearResults();
             localizeVars(m_procp, senResults.m_vars);
-            // If post updates are destructive (e.g. clearFired on events), perform a
-            // conservative pre-clear once before entering the wait loop so stale state from a
-            // previous wait does not cause an immediate false-positive trigger.
-            const bool hasDestructivePostUpdates = !senResults.m_destructivePostUpdates.empty();
             // Create the trigger eval loop, which will await the evaluation step and check the
             // trigger
             AstNodeExpr* const condp
@@ -1231,7 +1328,7 @@ class TimingControlVisitor final : public VNVisitor {
             loopp->addStmtsp(anyTriggeredMethodp->makeStmt());
             // If the post update is destructive (e.g. event vars are cleared), create an await for
             // the post update step
-            if (hasDestructivePostUpdates) {
+            if (senResults.m_hasEvents) {
                 AstCAwait* const awaitPostUpdatep = awaitEvalp->cloneTree(false);
                 VN_AS(awaitPostUpdatep->exprp(), CMethodHard)->method(VCMethod::SCHED_POST_UPDATE);
                 loopp->addStmtsp(awaitPostUpdatep);
@@ -1243,16 +1340,11 @@ class TimingControlVisitor final : public VNVisitor {
             VN_AS(awaitResumep->exprp(), CMethodHard)->method(VCMethod::SCHED_RESUMPTION);
             AstNode::addNext<AstNodeStmt, AstNodeStmt>(loopp, awaitResumep);
             // Replace the event control with one explicit stmt chain:
-            //   init -> [inits] -> [optional destructive pre-clears] -> loop -> awaitResumption
+            //   init -> [inits] -> loop -> awaitResumption
             AstNodeStmt* chainp = nullptr;
             chainp = AstNode::addNextNull(chainp, initp);
             for (AstNodeStmt* const stmtp : senResults.m_inits) {
                 chainp = AstNode::addNextNull(chainp, stmtp);
-            }
-            if (hasDestructivePostUpdates) {
-                for (AstNodeStmt* const stmtp : senResults.m_destructivePostUpdates) {
-                    chainp = AstNode::addNextNull(chainp, stmtp->cloneTree(false));
-                }
             }
             chainp = AstNode::addNextNull(chainp, loopp);
             nodep->replaceWith(chainp);
@@ -1542,6 +1634,8 @@ class TimingControlVisitor final : public VNVisitor {
         VL_DO_DANGLING(nodep->deleteTree(), nodep);
     }
     void visit(AstForkItem* nodep) override {
+        VL_RESTORER(m_finishExitp);
+        m_finishExitp = wrapFinishExit(nodep);
         VL_RESTORER(m_procp);
         VL_RESTORER(m_hasProcess);
         m_hasProcess |= hasFlags(nodep, T_HAS_PROC);
