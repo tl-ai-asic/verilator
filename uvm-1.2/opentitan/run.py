@@ -62,6 +62,24 @@ def simulation_filelist(work, core, vroot, env):
     return cooked
 
 
+def smoke_sequence_options(work, case):
+    selection = case.get("sequence_list")
+    if not selection:
+        return []
+    original = work / selection["path"]
+    sequences = original.read_text()
+    for name in selection["omit"]:
+        include = f'`include "{name}"\n'
+        if sequences.count(include) != 1:
+            raise SystemExit(f"Expected one include of {name} in {original}")
+        sequences = sequences.replace(include, "")
+    # Prefer this list during include lookup and keep the FuseSoC export intact.
+    overlay = work.parent / "smoke-sequences"
+    overlay.mkdir(exist_ok=True)
+    (overlay / original.name).write_text(sequences)
+    return [f"+incdir+{overlay}"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cases = json.loads((HERE / "smoke.json").read_text())["tests"]
@@ -102,9 +120,11 @@ def main():
          core], root, env, out / "fusesoc.log")
     filelist = simulation_filelist(work, core, vroot, env)
     model = out / "model"
+    sequence_options = smoke_sequence_options(work, case)
+    visibility = [HERE / "visibility.vlt", *(HERE / name for name in case.get("visibility", []))]
     # The upstream VERILATOR preprocessor branch selects the non-UVM RTL-only flow.
     run([vroot / "bin/verilator", "--binary", "--timing", "--assert", "-UVERILATOR",
-         "--vpi", HERE / "visibility.vlt",
+         "--vpi", *visibility, *sequence_options,
          "--timescale", "1ns/1ps", "-Wno-fatal",
          "--top-module", "tb", "--Mdir", model, "-j", str(args.jobs),
          "-MAKEFLAGS", "CFG_WITH_CCWARN=no OPT_FAST=-O0 OPT_SLOW=-O0",

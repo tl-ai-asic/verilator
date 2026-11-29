@@ -519,7 +519,12 @@ class WidthSelVisitor final : public VNVisitor {
         const FromData fromdata = fromDataForArray(nodep, fromp);
         const AstNodeDType* const ddtypep = fromdata.m_dtypep;
         const VNumRange fromRange = fromdata.m_fromRange;
-        if (VN_IS(ddtypep, UnpackArrayDType)) {
+        if (VN_IS(ddtypep, DynArrayDType) && width > 0 && width <= (1 << 28)) {
+            AstNodeExpr* const lowp = newSubNeg(rhsp, VN_IS(nodep, SelMinus) ? width - 1 : 0);
+            AstSliceSel* const newp = new AstSliceSel{nodep->fileline(), fromp, lowp, width};
+            nodep->replaceWith(newp);
+            VL_DO_DANGLING(pushDeletep(nodep), nodep);
+        } else if (VN_IS(ddtypep, UnpackArrayDType)) {
             // Slice +: and -: extraction
             if (fromRange.elements() == width && VN_IS(rhsp, Const)
                 && VN_AS(rhsp, Const)->toSInt()

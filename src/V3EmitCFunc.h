@@ -144,21 +144,6 @@ protected:
     const AstClassPackage* m_classOrPackagep = nullptr;  // Pointer to current class or package
     string m_classOrPackageHash;  // Hash of class or package name
 
-    bool constructorNeedsProcess(const AstClass* const classp) {
-        const AstNode* const newp = m_memberMap.findMember(classp, "new");
-        if (!newp) return false;
-        const AstCFunc* const ctorp = VN_CAST(newp, CFunc);
-        if (!ctorp) return false;
-        UASSERT_OBJ(ctorp->isConstructor(), ctorp, "`new` is not a constructor!");
-        return ctorp->needsVlProcess();
-    }
-
-    bool constructorNeedsProcess(const AstNodeDType* const dtypep) {
-        if (const AstClassRefDType* const crefdtypep = VN_CAST(dtypep, ClassRefDType))
-            return constructorNeedsProcess(crefdtypep->classp());
-        return false;
-    }
-
     bool coverageUsesLocalCounter(AstNodeCoverDecl* const declp) const {
         // Only functions with an object receiver can address the module-local
         // coverage array. Static/package/class helper functions still use the
@@ -314,10 +299,6 @@ public:
             comma = true;
         }
     }
-    template <typename T>
-    string optionalProcArg(const T* const nodep) {
-        return (nodep && constructorNeedsProcess(nodep)) ? "vlProcess, " : "";
-    }
 
     void emitConstantW(AstConst* nodep, AstVarRef* assigntop) {
         // For tradition and compilation speed, assign each word directly into
@@ -405,16 +386,11 @@ public:
         for (const AstClassExtends* const extp : classp->extendspList()) {
             if (extp->classp()->isInterfaceClass()) continue;
             if (extp->classp()->useVirtualPublic()) continue;
-            const AstCFunc* const ctorp
-                = VN_CAST(m_memberMap.findMember(extp->classp(), "new"), CFunc);
-            if (ctorp && ctorp->isCoroutine()) puts("co_await ");
+            const AstCFunc* const ctorp = superNewp->funcp();
+            if (ctorp->isCoroutine()) puts("co_await ");
             puts(EmitCUtil::prefixNameProtect(extp->classp()));
-            puts("::init");
-            if (constructorNeedsProcess(extp->classp())) {
-                puts("(vlProcess, vlSymsp");
-            } else {
-                puts("(vlSymsp");
-            }
+            puts("::" + funcNameProtect(ctorp));
+            puts(ctorp->needsVlProcess() ? "(vlProcess, vlSymsp" : "(vlSymsp");
             putCommaIterateNext(superNewp->argsp(), true);
             puts(")");
             // Since SystemVerilog allows only for extending from one class, for sure there won't
@@ -880,15 +856,12 @@ public:
             // Calling superclass method
             putns(funcModp, EmitCUtil::prefixNameProtect(funcModp) + "::");
             putns(nodep, funcp->nameProtect());
-        } else if (funcp->isLoose()) {
-            // Calling loose method
-            putns(nodep, funcNameProtect(funcp));
         } else {
-            // Calling regular method/function
-            if (!nodep->selfPointer().isEmpty()) {
+            // A loose function takes self as an explicit argument.
+            if (!funcp->isLoose() && !nodep->selfPointer().isEmpty()) {
                 emitDereference(nodep, nodep->selfPointerProtect(m_useSelfForThis));
             }
-            putns(nodep, funcp->nameProtect());
+            putns(nodep, funcNameProtect(funcp));
         }
         emitCCallArgs(nodep, nodep->selfPointerProtect(m_useSelfForThis),
                       m_cfuncp->needsVlProcess());
@@ -952,8 +925,12 @@ public:
         }
         const bool isCoroutine = nodep->funcp()->isCoroutine();
         const string className = EmitCUtil::prefixNameProtect(nodep->dtypep());
-        putns(nodep, (isCoroutine ? "VL_NEW_ASYNC(" : "VL_NEW(") + className + ", "
-                         + optionalProcArg(nodep->dtypep()) + "vlSymsp");
+        putns(nodep, (isCoroutine ? "VL_NEW_ASYNC(" : "VL_NEW(") + className + ", ");
+        if (!nodep->funcp()->isConstructor()) {
+            puts("&" + className + "::" + funcNameProtect(nodep->funcp()) + ", ");
+        }
+        if (nodep->funcp()->needsVlProcess()) puts("vlProcess, ");
+        puts("vlSymsp");
         putCommaIterateNext(nodep->argsp(), true);
         puts(")");
     }

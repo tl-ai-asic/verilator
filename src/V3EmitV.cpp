@@ -1144,7 +1144,13 @@ class EmitVBaseVisitorConst VL_NOT_FINAL : public VNVisitorConst {
     }
     void visit(AstSliceSel* nodep) override {
         iterateAndNextConstNull(nodep->fromp());
-        puts(cvtToStr(nodep->declRange()));
+        if (VN_IS(nodep->fromp()->dtypep()->skipRefp(), DynArrayDType)) {
+            puts("[");
+            iterateAndNextConstNull(nodep->rhsp());
+            puts(" +: " + cvtToStr(nodep->declRange().elements()) + "]");
+        } else {
+            puts(cvtToStr(nodep->declRange()));
+        }
     }
     void visit(AstThisRef* /*nodep*/) override { puts("this"); }
     void visit(AstTypedef* nodep) override {

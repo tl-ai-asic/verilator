@@ -509,6 +509,11 @@ public:
     VlNewAwaitable(VlDeleter& deleter, T_Args&&... args)
         : m_object{deleter, VlClassRefNoInit{}}
         , m_init{m_object->init(std::forward<T_Args>(args)...)} {}
+    template <typename... T_Params, typename... T_Args>
+    VlNewAwaitable(VlDeleter& deleter, VlCoroutine (T_Class::*initp)(T_Params...),
+                   T_Args&&... args)
+        : m_object{deleter, VlClassRefNoInit{}}
+        , m_init{(m_object.operator->()->*initp)(std::forward<T_Args>(args)...)} {}
 
     bool await_ready() const noexcept { return m_init.await_ready(); }
     void await_suspend(std::coroutine_handle<VlPromise> awaiting_coro) {

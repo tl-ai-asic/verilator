@@ -25,6 +25,17 @@
     "spi_device_flash_mode_1r1w": {"ip": "spi_device", "sequence": "spi_device_flash_mode_vseq", "build_opts": ["+define+SRAM_TYPE=spi_device_pkg::SramType1r1w", "--x-initial-edge"], "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "spi_device_flash_mode_2p": {"ip": "spi_device", "sequence": "spi_device_flash_mode_vseq", "build_opts": ["+define+SRAM_TYPE=spi_device_pkg::SramType2p", "--x-initial-edge"], "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "spi_host_smoke": {"ip": "spi_host", "core": "lowrisc:dv:spi_host_sim:1.0", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+    "sram_ctrl_ret_smoke": {
+      "ip": "sram_ctrl",
+      "sequence": "sram_ctrl_smoke_vseq",
+      "build_opts": ["+define+SRAM_SIZE_BYTES=2**13", "+define+INSTR_EXEC=0", "+define+NUM_PRINCE_ROUNDS_HALF=3"],
+      "run_opts": ["+test_timeout_ns=1000000000", "+cdc_instrumentation_enabled=1"],
+      "visibility": ["sram-retention.vlt"],
+      "sequence_list": {
+        "path": "src/lowrisc_dv_sram_ctrl_env_0.1/seq_lib/sram_ctrl_vseq_list.sv",
+        "omit": ["sram_ctrl_common_vseq.sv", "sram_ctrl_mubi_enc_err_vseq.sv", "sram_ctrl_readback_err_vseq.sv"]
+      }
+    },
     "sysrst_ctrl_smoke": {"ip": "sysrst_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "tlul_xbar_peri_smoke": {"ip": "tlul", "core": "lowrisc:dv:top_earlgrey_xbar_peri_sim:0.1", "test_class": "xbar_base_test", "sequence": "xbar_smoke_vseq", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "uart_smoke": {"ip": "uart", "run_opts": ["+cdc_instrumentation_enabled=1"]},

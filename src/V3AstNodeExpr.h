@@ -5619,6 +5619,9 @@ public:
                                 new AstConst(fl, declRange.lo()),  // Need () constructor
                                 new AstConst(fl, declRange.elements()))  // Need () constructor
         , m_declRange{declRange} {}
+    AstSliceSel(FileLine* fl, AstNodeExpr* fromp, AstNodeExpr* lowp, int elements)
+        : ASTGEN_SUPER_SliceSel(fl, fromp, lowp, new AstConst(fl, elements))
+        , m_declRange{0, elements - 1} {}
     ASTGEN_MEMBERS_AstSliceSel;
     void dump(std::ostream& str) const override;
     void dumpJson(std::ostream& str) const override;

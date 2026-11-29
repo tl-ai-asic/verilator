@@ -2734,15 +2734,18 @@ AstNodeFTask* V3Task::taskConnectWrapNew(AstNodeFTask* taskp, const string& newn
     AstNodeStmt* newCallInsertp = nullptr;
     if (AstFunc* const funcp = VN_CAST(taskp, Func)) {
         AstVar* const fvarp = funcp->fvarp();
-        UASSERT_OBJ(fvarp, taskp, "FuncRef without fvar");
-        newTaskp = new AstFunc{taskp->fileline(), newname, fvarp->dtypep()};
-        AstVar* const newFVarp = newTaskp->fvarp();
-        oldNewVars.emplace(fvarp, newFVarp);
+        newTaskp = new AstFunc{taskp->fileline(), newname, fvarp ? fvarp->dtypep() : nullptr};
         newCallp = new AstFuncRef{taskp->fileline(), funcp};
-        newCallInsertp
-            = new AstAssign{taskp->fileline(),
-                            new AstVarRef{fvarp->fileline(), newFVarp, VAccess::WRITE}, newCallp};
-        newCallInsertp->dtypeFrom(newFVarp);
+        if (fvarp) {
+            AstVar* const newFVarp = newTaskp->fvarp();
+            oldNewVars.emplace(fvarp, newFVarp);
+            newCallInsertp = new AstAssign{
+                taskp->fileline(), new AstVarRef{fvarp->fileline(), newFVarp, VAccess::WRITE},
+                newCallp};
+            newCallInsertp->dtypeFrom(newFVarp);
+        } else {
+            newCallInsertp = newCallp->makeStmt();
+        }
     } else if (AstTask* const origTaskp = VN_CAST(taskp, Task)) {
         newTaskp = new AstTask{taskp->fileline(), newname};
         newCallp = new AstTaskRef{taskp->fileline(), origTaskp};

@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-License-Identifier: Apache-2.0
+
+`verilator_config
+public_flat_rd -module "prim_ram_1p" -var "addr_i"
+public_flat_rd -module "prim_ram_1p" -var "mem"
+public_flat_rd -module "prim_ram_1p" -var "write_i"

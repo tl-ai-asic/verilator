@@ -152,6 +152,12 @@ class SliceVisitor final : public VNVisitor {
         return newp;
     }
 
+    static bool hasDynamicArraySlice(const AstNode* nodep) {
+        return nodep->exists([](const AstSliceSel* selp) {
+            return VN_IS(selp->fromp()->dtypep()->skipRefp(), DynArrayDType);
+        });
+    }
+
     bool assignOptimize(AstNodeAssign* nodep) {
         // Return true if did optimization
         AstNodeDType* const dtp = nodep->lhsp()->dtypep()->skipRefp();
@@ -162,10 +168,10 @@ class SliceVisitor final : public VNVisitor {
         if (VN_IS(stp, CvtArrayToArray)) return false;
         if (VN_IS(stp, CvtQueueToUnpack)) return false;
         // Dynamic storage must perform its runtime bounds check for each element of the slice.
-        if (nodep->exists([](const AstSliceSel* selp) {
-                return VN_IS(selp->fromp()->dtypep()->skipRefp(), DynArrayDType);
-            }))
+        if (hasDynamicArraySlice(nodep)) {
+            m_okConsArray = true;
             return false;
+        }
         if (VN_IS(stp, CReset)) return false;
 
         // Any isSc variables must be expanded regardless of --fno-slice. So must an array
@@ -263,6 +269,21 @@ class SliceVisitor final : public VNVisitor {
         // Only expand if lhs is an unpacked array (we assume type checks already passed)
         const AstNodeDType* const fromDtp = nodep->lhsp()->dtypep()->skipRefp();
         if (const AstUnpackArrayDType* const adtypep = VN_CAST(fromDtp, UnpackArrayDType)) {
+            if (hasDynamicArraySlice(nodep)) {
+                // Evaluate each slice once, including side effects of the index expression.
+                FileLine* const flp = nodep->fileline();
+                AstNodeExpr* const lhsp = nodep->lhsp()->unlinkFrBack();
+                AstNodeExpr* const rhsp = nodep->rhsp()->unlinkFrBack();
+                AstCMethodHard* const neqp
+                    = new AstCMethodHard{flp, lhsp, VCMethod::UNPACKED_NEQ, rhsp};
+                neqp->dtypeFrom(nodep);
+                AstNodeExpr* resultp = neqp;
+                if (VN_IS(nodep, Eq) || VN_IS(nodep, EqCase)) resultp = new AstLogNot{flp, neqp};
+                nodep->replaceWith(resultp);
+                VL_DO_DANGLING(pushDeletep(nodep), nodep);
+                iterateOkConsArray(resultp);
+                return;
+            }
             AstNodeBiop* logp = nullptr;
 
             const int elements = adtypep->rangep()->elementsConst();
@@ -311,8 +332,7 @@ class SliceVisitor final : public VNVisitor {
         const bool isTarget = m_assignp && VN_AS(m_assignp, NodeAssign)->lhsp() == nodep;
         iterateChildren(nodep);
         AstNodeExpr* const fromp = nodep->fromp()->unlinkFrBack();
-        AstConst* const lop = new AstConst{nodep->fileline(), AstConst::WidthedValue{}, 32,
-                                           static_cast<uint32_t>(nodep->declRange().lo())};
+        AstNodeExpr* const lop = nodep->rhsp()->unlinkFrBack();
         AstCMethodHard* const newp
             = new AstCMethodHard{nodep->fileline(), fromp,
                                  isTarget ? VCMethod::ARRAY_SLICE_REF : VCMethod::ARRAY_SLICE};

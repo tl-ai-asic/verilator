@@ -2283,6 +2283,11 @@ public:
         m_objp->init(std::forward<T_Args>(args)...);
         m_objp->m_deleterp = &deleter;
     }
+    template <typename... T_Params, typename... T_Args>
+    VlClassRef(VlDeleter& deleter, void (T_Class::*initp)(T_Params...), T_Args&&... args)
+        : VlClassRef{deleter, VlClassRefNoInit{}} {
+        (m_objp->*initp)(std::forward<T_Args>(args)...);
+    }
     VlClassRef(VlDeleter& deleter, VlClassRefNoInit)
         : m_objp{new T_Class} {
         m_objp->m_deleterp = &deleter;

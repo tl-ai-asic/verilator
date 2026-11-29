@@ -1746,8 +1746,6 @@ class WidthVisitor final : public VNVisitor {
         assertAtExpr(nodep);
         if (m_vup->prelim()) {
             userIterateAndNext(nodep->fromp(), WidthVP{SELF, BOTH}.p());
-            //
-            // Array indices are always constant
             const AstNodeDType* const fromDtp = nodep->fromp()->dtypep()->skipRefp();
             const AstUnpackArrayDType* const adtypep = VN_CAST(fromDtp, UnpackArrayDType);
             if (!adtypep && !VN_IS(fromDtp, DynArrayDType)) {
@@ -1762,6 +1760,8 @@ class WidthVisitor final : public VNVisitor {
             nodep->dtypeFrom(newDtp);
 
             if (!adtypep) {
+                iterateCheckSizedSelf(nodep, "index", nodep->rhsp(), SELF, BOTH,
+                                      /* deferUntyped */ true);
                 if (!nodep->declRange().ascending() && nodep->declRange().elements() > 1) {
                     nodep->v3error("Dynamic array slice must have ascending indices "
                                    "(IEEE 1800-2023 7.4.6)");
@@ -6663,7 +6663,7 @@ class WidthVisitor final : public VNVisitor {
             classp = refp->classp();
             UASSERT_OBJ(classp, nodep, "Unlinked");
             if (AstNodeFTask* const ftaskp
-                = VN_CAST(m_memberMap.findMember(classp, "new"), Func)) {
+                = VN_CAST(m_memberMap.findMember(classp, nodep->name()), Func)) {
                 nodep->taskp(ftaskp);
                 nodep->classOrPackagep(classp);
             } else {

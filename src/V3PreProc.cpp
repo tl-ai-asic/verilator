@@ -638,6 +638,11 @@ void V3PreProcImp::unputString(const string& strg) {
 }
 
 void V3PreProcImp::unputDefrefString(const string& strg) {
+    // A leading line continuation separates the macro name from its replacement text.
+    if (state() == ps_STRIFY && !strg.empty() && strg.front() == '\n') {
+        unputDefrefString(trimWhitespace(strg, false));
+        return;
+    }
     const int multiline = std::count(strg.begin(), strg.end(), '\n');
     unputString(strg);
     // A define that inserts multiple newlines are really attributed to one source line,

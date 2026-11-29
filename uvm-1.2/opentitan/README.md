@@ -93,3 +93,14 @@ through the canonical packed-bit accessor defined in H.12.5.
 git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/hmac-dpi-packed-elements.patch"
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" hmac_smoke
 ```
+
+The SRAM retention smoke checks memory accesses after reset and SRAM
+initialization. It uses the upstream test class, sequence, assertions and
+scoreboard. The runner adds read-only VPI visibility for the scoreboard and
+selects the sequence includes for this build in its output directory. The
+three omitted sequences are outside the retention smoke and require
+assertion-control syntax or indexed randomization unavailable in this flow.
+
+```sh
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" sram_ctrl_ret_smoke
+```
