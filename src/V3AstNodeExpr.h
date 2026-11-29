@@ -2254,6 +2254,8 @@ public:
         dtypeSetBit();
     }
     ASTGEN_MEMBERS_AstPropStrength;
+    void dump(std::ostream& str) const override;
+    void dumpJson(std::ostream& str) const override;
     VPropStrength strength() const { return m_strength; }
     string emitVerilog() override { V3ERROR_NA_RETURN(""); }
     string emitC() override { V3ERROR_NA_RETURN(""); }

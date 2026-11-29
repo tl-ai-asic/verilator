@@ -3786,6 +3786,14 @@ void AstPropSpec::dumpJson(std::ostream& str) const {
     dumpJsonBoolFuncIf(str, fromInstanceChain);
     dumpJsonGen(str);
 }
+void AstPropStrength::dump(std::ostream& str) const {
+    Super::dump(str);
+    str << " [" << VString::upcase(strength().ascii()) << "]";
+}
+void AstPropStrength::dumpJson(std::ostream& str) const {
+    dumpJsonStr(str, "strength", strength().ascii());
+    dumpJsonGen(str);
+}
 void AstPull::dump(std::ostream& str) const {
     Super::dump(str);
     if (direction()) str << " [UP]";
