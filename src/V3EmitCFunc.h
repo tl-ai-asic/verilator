@@ -57,7 +57,10 @@ class EmitCLazyDecls final : public VNVisitorConst {
         // Already declared manually
         if (m_emittedManually.count(funcp->nameProtect())) return;
         // Needs lazy declaration, emit one
+        // Isolate the C import from C++ overloads that system headers bring into global scope.
+        if (funcp->dpiImportPrototype()) m_emitter.puts("namespace VlDpiImport {\n");
         m_emitter.emitCFuncDecl(funcp, EmitCParentModule::get(funcp), funcp->dpiImportPrototype());
+        if (funcp->dpiImportPrototype()) m_emitter.puts("}\n");
         m_needsBlankLine = true;
     }
 
@@ -1969,7 +1972,7 @@ public:
         const AstCFunc* const funcp = nodep->funcp();
         UASSERT_OBJ(funcp->isLoose() || funcp->dpiImportPrototype(), nodep,
                     "Cannot take address of non-loose method");
-        putns(nodep, "&");
+        putns(nodep, funcp->dpiImportPrototype() ? "&::VlDpiImport::" : "&");
         puts(funcNameProtect(funcp));
     }
     void visit(AstConst* nodep) override {  //
