@@ -887,7 +887,9 @@ private:
         nodep->sentreep(newSenTree(nodep));
     }
     void visit(AstPast* nodep) override {
-        checkSamplingFuncDType(nodep, nodep->exprp());
+        if (!VN_IS(nodep->exprp()->dtypep()->skipRefp(), UnpackArrayDType)) {
+            checkSamplingFuncDType(nodep, nodep->exprp());
+        }
         if (nodep->sentreep()) return;  // Already processed
         iterateChildren(nodep);
         nodep->sentreep(newSenTree(nodep));

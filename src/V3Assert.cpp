@@ -19,6 +19,7 @@
 #include "V3Assert.h"
 
 #include "V3Const.h"
+#include "V3Simulate.h"
 #include "V3Stats.h"
 #include "V3Task.h"
 #include "V3UniqueNames.h"
@@ -301,8 +302,11 @@ class DefaultSampledValueVisitor final : public VNVisitor {
     bool m_defaulted = false;  // A reference below was replaced by its default
 
     // METHODS
-    AstConst* newTypeDefault(AstNodeExpr* nodep) {
+    AstNodeExpr* newTypeDefault(AstNodeExpr* nodep) {
         m_defaulted = true;
+        if (VN_IS(nodep->dtypep()->skipRefp(), UnpackArrayDType)) {
+            return SimulateVisitor::defaultOf(nodep->fileline(), nodep->dtypep());
+        }
         AstConst* const constp
             = new AstConst{nodep->fileline(), AstConst::DTyped{}, nodep->dtypep()};
         if (nodep->dtypep()->isFourstate()) constp->num().setAllBitsX();
@@ -347,6 +351,7 @@ class DefaultSampledValueVisitor final : public VNVisitor {
     }
     void visit(AstArraySel* nodep) override { visitSelect(nodep); }
     void visit(AstSel* nodep) override { visitSelect(nodep); }
+    void visit(AstSliceSel* nodep) override { visitSelect(nodep); }
     void visit(AstNode* nodep) override { iterateChildren(nodep); }
 
 public:

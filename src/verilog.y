@@ -952,8 +952,8 @@ BISONPRE_VERSION(3.7,%define api.header.include {"V3ParseBison.h"})
 //UNSUP %left           '{' '}'
 
 // Verilog op precedence
-%precedence     yDIST  // IEEE: expression_or_dist applies to the entire expression
 %right          yP_MINUSGT yP_LTMINUSGT
+%precedence     yDIST  // The RHS of a constraint implication can itself be a dist
 %right          '?' ':' yP_COLON__BEGIN yP_COLON__FORK
 %left           yP_OROR
 %left           yP_ANDAND

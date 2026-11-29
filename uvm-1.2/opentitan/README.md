@@ -104,3 +104,12 @@ assertion-control syntax or indexed randomization unavailable in this flow.
 ```sh
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" sram_ctrl_ret_smoke
 ```
+
+The CSRNG smoke uses the upstream smoke test, scoreboard and C reference model.
+Install OpenSSL's libcrypto development files and pkg-config. The runner
+selects the sequence includes for this build in its output directory and
+exposes the arbitration index to the scoreboard through read-only VPI.
+
+```sh
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" csrng_smoke
+```

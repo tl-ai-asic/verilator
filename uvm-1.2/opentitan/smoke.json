@@ -8,6 +8,17 @@
     "aon_timer_csr_rw": {"ip": "aon_timer", "sequence": "aon_timer_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_rw"]},
     "aon_timer_smoke": {"ip": "aon_timer", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
+    "csrng_smoke": {
+      "ip": "csrng",
+      "test_class": "csrng_smoke_test",
+      "visibility": ["csrng-scoreboard.vlt"],
+      "dpi_packages": ["libcrypto"],
+      "run_opts": ["+cdc_instrumentation_enabled=1"],
+      "sequence_list": {
+        "path": "src/lowrisc_dv_csrng_env_0.1/seq_lib/csrng_vseq_list.sv",
+        "omit": ["csrng_intr_vseq.sv", "csrng_err_vseq.sv"]
+      }
+    },
     "dma_generic_smoke": {"ip": "dma"},
     "dma_handshake_smoke": {"ip": "dma"},
     "entropy_src_smoke": {"ip": "entropy_src", "test_class": "entropy_src_smoke_test", "build_opts": ["+define+RNG_BUS_WIDTH=4", "+define+RNG_BUS_BIT_SEL_WIDTH=2", "+define+DISTR_FIFO_DEPTH=3"], "run_opts": ["+cdc_instrumentation_enabled=1"]},

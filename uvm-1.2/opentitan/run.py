@@ -36,7 +36,7 @@ def run(command, cwd, env, log, timeout=None):
         raise SystemExit(result.returncode)
 
 
-def simulation_filelist(work, core, vroot, env):
+def simulation_filelist(work, core, vroot, env, cflags=()):
     filelist = work / (core.replace(":", "_") + ".scr")
     lines = filelist.read_text().splitlines()
     sources = [line for line in lines if line.endswith(".c") and (work / line).is_file()]
@@ -54,7 +54,7 @@ def simulation_filelist(work, core, vroot, env):
     for index, source in enumerate(sources):
         obj = objdir / f"{index}-{Path(source).stem}.o"
         run([*cc, "-std=c11", "-fPIC", f"-I{vroot / 'include/vltstd'}", *incdirs,
-             "-c", source, "-o", obj], work, env, obj.with_suffix(".log"))
+             *cflags, "-c", source, "-o", obj], work, env, obj.with_suffix(".log"))
         objects[source] = f'"{os.path.relpath(obj, work)}"'
     # Paths in -f files are relative to the simulation working directory.
     cooked = work / "verilator-dpi.scr"
@@ -118,7 +118,21 @@ def main():
     run([fusesoc, "--cores-root", "hw", "run", "--target=sim",
          "--mapping=lowrisc:prim_generic:all:0.1", f"--work-root={work}", "--setup",
          core], root, env, out / "fusesoc.log")
-    filelist = simulation_filelist(work, core, vroot, env)
+    cflags = []
+    link_args = []
+    if packages := case.get("dpi_packages"):
+        pkg_config = shutil.which("pkg-config")
+        if not pkg_config:
+            parser.error(f"install pkg-config and the DPI packages {', '.join(packages)}")
+        try:
+            cflags = shlex.split(subprocess.check_output([pkg_config, "--cflags", *packages],
+                                                        env=env, text=True))
+            libraries = shlex.split(subprocess.check_output([pkg_config, "--libs", *packages],
+                                                           env=env, text=True))
+        except subprocess.CalledProcessError:
+            parser.error(f"pkg-config could not find the DPI packages {', '.join(packages)}")
+        link_args = ["-LDFLAGS", shlex.join(libraries)]
+    filelist = simulation_filelist(work, core, vroot, env, cflags)
     model = out / "model"
     sequence_options = smoke_sequence_options(work, case)
     visibility = [HERE / "visibility.vlt", *(HERE / name for name in case.get("visibility", []))]
@@ -133,7 +147,7 @@ def main():
          "+define+UVM_REG_DATA_WIDTH=32", "+define+UVM_REG_BYTENABLE_WIDTH=4",
          "+define+SIMULATION", "+define+DUT_HIER=tb.dut", *case.get("build_opts", []), f"+incdir+{uvm}",
          "-CFLAGS", shlex.join([f"-I{compat}", f"-I{uvm / 'dpi'}", f"-I{backend}"]),
-         uvm / "uvm_pkg.sv", "-f", filelist, compat / "uvm_dpi.cc"],
+         *link_args, uvm / "uvm_pkg.sv", "-f", filelist, compat / "uvm_dpi.cc"],
         work, env, out / "compile.log")
     logfile = out / f"{args.test}-{args.seed}.log"
     test_class = case.get("test_class", f"{ip}_base_test")

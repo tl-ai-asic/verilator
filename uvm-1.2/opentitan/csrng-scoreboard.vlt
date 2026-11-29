@@ -1,0 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-License-Identifier: Apache-2.0
+
+`verilator_config
+public_flat_rd -module "csrng_core" -var "cmd_arb_idx_q"

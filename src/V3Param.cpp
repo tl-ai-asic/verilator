@@ -1542,9 +1542,12 @@ class ParamProcessor final {
                 bool any = false;
                 cloneVarp->foreach([&](AstVarRef* varrefp) {
                     AstVar* const targetp = varrefp->varp();
+                    const auto original = m_originalParams.find(targetp);
+                    const AstNode* const pinTargetp
+                        = original == m_originalParams.end() ? targetp : original->second;
                     AstNode* replacep = nullptr;
                     for (AstPin* const pp : VNList<AstPin>{paramsp}) {
-                        if (pp->modVarp() == targetp) {
+                        if (pp->modVarp() == pinTargetp) {
                             // A pattern or array override names the value too
                             if (VN_IS(pp->exprp(), Const) || VN_IS(pp->exprp(), Pattern)
                                 || VN_IS(pp->exprp(), ConsArray)) {
@@ -1667,7 +1670,15 @@ class ParamProcessor final {
                 }
                 // Package constants are invariant across all specializations. Defaults
                 // depending on a template parameter must stay intact until cloning.
-                AstNode* const defaultp = modvarp->valuep();
+                // The default specialization may have folded its dependent defaults.
+                AstVar* defaultDeclp = modvarp;
+                if (AstNodeModule* const templatep = VN_CAST(srcModp->user3p(), NodeModule)) {
+                    if (AstVar* const originalp
+                        = VN_CAST(m_memberMap.findMember(templatep, modvarp->name()), Var)) {
+                        defaultDeclp = originalp;
+                    }
+                }
+                AstNode* const defaultp = defaultDeclp->valuep();
                 if (const AstVarRef* const refp = VN_CAST(defaultp, VarRef)) {
                     if (VN_IS(refp->classOrPackagep(), Package) && refp->varp()->isParam()) {
                         V3Const::constifyParamsEdit(defaultp);
@@ -1684,10 +1695,10 @@ class ParamProcessor final {
                 // so they need to be converted.
                 if (isString(modvarp->subDTypep())) {
                     convertToStringp(pinp->exprp());
-                    convertToStringp(modvarp->valuep());
+                    convertToStringp(defaultDeclp->valuep());
                 }
                 AstConst* const exprp = VN_CAST(pinp->exprp(), Const);
-                AstConst* const origp = VN_CAST(modvarp->valuep(), Const);
+                AstConst* const origp = VN_CAST(defaultDeclp->valuep(), Const);
                 // Width the pin to the port's type so equal values hash the same (#5479).
                 AstConst* normedNamep = nullptr;
                 if (exprp && !exprp->num().isDouble() && !exprp->num().isString()) {
@@ -1695,7 +1706,7 @@ class ParamProcessor final {
                 }
                 AstConst* const namingExprp = normedNamep ? normedNamep : exprp;
                 AstConst* evaluatedDefaultp = nullptr;
-                const AstVarRef* const dependentp = VN_CAST(modvarp->valuep(), VarRef);
+                const AstVarRef* const dependentp = VN_CAST(defaultDeclp->valuep(), VarRef);
                 if (!origp && normedNamep && dependentp && dependentp->varp()->isGParam()
                     && (VN_IS(srcModp, Class) || VN_IS(srcModp, Iface))) {
                     // Comparing the normalized values is valid when both formals use the same
@@ -1706,8 +1717,8 @@ class ParamProcessor final {
                         = VN_CAST(modvarp->subDTypep(), BasicDType);
                     if (sourceTypep && targetTypep && !sourceTypep->implicit()
                         && sourceTypep->sameTree(targetTypep)) {
-                        evaluatedDefaultp
-                            = normalizeParamConstant(modvarp, modvarp->valuep(), paramsp, srcModp);
+                        evaluatedDefaultp = normalizeParamConstant(modvarp, defaultDeclp->valuep(),
+                                                                   paramsp, srcModp);
                     }
                 }
                 if (!exprp) {

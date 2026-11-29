@@ -2307,6 +2307,7 @@ class ConstraintExprVisitor final : public VNVisitor {
             AstBegin* const holderp
                 = SmtUtil::newItemsHolderp(fl, nodep->bodyp()->unlinkFrBackWithNext());
             m_foreachBodyp = holderp;
+            extractConditionalSofts(holderp->declsp());
             AstNodeStmt* const bodyp = prependDistPreamble(nodep, holderp);
             nodep->replaceWith(
                 new AstBegin{fl, m_uniqueNames.get("__VrandBlock"),
@@ -3095,11 +3096,17 @@ class ConstraintExprVisitor final : public VNVisitor {
                     VL_DO_DANGLING(exprp->deleteTree(), exprp);
                 }
             }
-            // foreach/unique bodies are left untouched: disable-soft inside
-            // a foreach would need per-iteration condition support, and
-            // unique cannot legally contain disable-soft.
+            // A foreach lowered as a loop extracts its own conditional soft constraints
+            // so the guards remain in scope of the iteration variables.
         }
         return hoistListp;
+    }
+
+    void extractConditionalSofts(AstNode* itemsp) {
+        AstNode* guardedSoftsp = nullptr;
+        if (AstNode* const hoistListp = extractConditionalSofts(itemsp, nullptr, guardedSoftsp)) {
+            itemsp->addNext(hoistListp);
+        }
     }
 
 public:
@@ -3128,11 +3135,7 @@ public:
         // directives as runtime AstIf statements and append them to the
         // constraint-items chain so they reach the setup task body.  The SMT
         // visitor skips these via visit(AstNodeStmt) above.
-        AstNode* guardedSoftsp = nullptr;
-        if (AstNode* const hoistListp
-            = nodep ? extractConditionalSofts(nodep, nullptr, guardedSoftsp) : nullptr) {
-            nodep->addNext(hoistListp);
-        }
+        extractConditionalSofts(nodep);
         iterateAndNextNull(nodep);
     }
 };
