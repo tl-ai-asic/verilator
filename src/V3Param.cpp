@@ -1544,22 +1544,17 @@ class ParamProcessor final {
                     nameByPinValue(pinp, srcModp, modvarp, longnamer, any_overridesr);
                     return;
                 }
-                // Cast/CastSize default values are not yet folded by V3Width.
-                // Constify here so the comparison below sees a Const node.
-                // Other node kinds are handled in the branches above.
-                //
-                // Only fold when the cast is self-contained.  modvarp is the
-                // parameter on the shared module template and constifyParamsEdit
-                // is destructive: a default that reads another parameter
-                // (VarRef) or a type parameter (RefDType) must be evaluated per
-                // instance, and folding it here would evaluate it against the
-                // template's own defaults and bake that in for every later
-                // instance that relies on the default.
-                if (modvarp->valuep()
-                    && (VN_IS(modvarp->valuep(), Cast) || VN_IS(modvarp->valuep(), CastSize))) {
-                    const bool dependent = modvarp->valuep()->exists(
+                // Package constants are invariant across all specializations. Defaults
+                // depending on a template parameter must stay intact until cloning.
+                AstNode* const defaultp = modvarp->valuep();
+                if (const AstVarRef* const refp = VN_CAST(defaultp, VarRef)) {
+                    if (VN_IS(refp->classOrPackagep(), Package) && refp->varp()->isParam()) {
+                        V3Const::constifyParamsEdit(defaultp);
+                    }
+                } else if (VN_IS(defaultp, Cast) || VN_IS(defaultp, CastSize)) {
+                    const bool dependent = defaultp->exists(
                         [](AstNode* np) { return VN_IS(np, VarRef) || VN_IS(np, RefDType); });
-                    if (!dependent) V3Const::constifyParamsEdit(modvarp->valuep());
+                    if (!dependent) V3Const::constifyParamsEdit(defaultp);
                 }
                 UINFO(9, "cellPinCleanup: after constify " << pinp);
                 // String constants are parsed as logic arrays and converted to strings in V3Const.

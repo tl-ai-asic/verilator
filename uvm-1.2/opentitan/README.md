@@ -26,6 +26,12 @@ The mailbox CSR reset and read/write sequences pass with the common register-mod
 
 The USB device smoke sends a SETUP request, transfers data over the USB pins, and checks the device responses against the scoreboard's reference model.
 
+The DMA handshake and generic smokes each run eight transfers at seed 1 with
+the upstream scoreboard enabled. The runner uses `CC` (default `cc`) to compile
+the C reference model from the FuseSoC file list. The separate memory smoke
+currently fails when a SoC control-bus transfer crosses the 32-bit address
+boundary. The scoreboard expects the address to continue above 4 GiB.
+
 The SPI device flash smoke runs with either of OpenTitan's SRAM implementations.
 Before running it at the pinned revision, apply the SPI array casts. IEEE
 1800-2017 sections 7.6 and 6.22.2 require equivalent element types for these

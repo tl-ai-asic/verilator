@@ -36,6 +36,32 @@ def run(command, cwd, env, log, timeout=None):
         raise SystemExit(result.returncode)
 
 
+def simulation_filelist(work, core, vroot, env):
+    filelist = work / (core.replace(":", "_") + ".scr")
+    lines = filelist.read_text().splitlines()
+    sources = [line for line in lines if line.endswith(".c") and (work / line).is_file()]
+    if not sources:
+        return filelist
+
+    # FuseSoC's file-list backend mixes DPI C sources with SystemVerilog. Build the
+    # C files in their declared language and link the objects into the simulation.
+    objdir = work.parent / "dpi-objects"
+    objdir.mkdir(exist_ok=True)
+    incdirs = [f"-I{path}" for line in lines if line.startswith("+incdir+")
+               for path in line.split("+")[2:]]
+    objects = {}
+    cc = shlex.split(env.get("CC") or "cc")
+    for index, source in enumerate(sources):
+        obj = objdir / f"{index}-{Path(source).stem}.o"
+        run([*cc, "-std=c11", "-fPIC", f"-I{vroot / 'include/vltstd'}", *incdirs,
+             "-c", source, "-o", obj], work, env, obj.with_suffix(".log"))
+        objects[source] = f'"{os.path.relpath(obj, work)}"'
+    # Paths in -f files are relative to the simulation working directory.
+    cooked = work / "verilator-dpi.scr"
+    cooked.write_text("\n".join(objects.get(line, line) for line in lines) + "\n")
+    return cooked
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cases = json.loads((HERE / "smoke.json").read_text())["tests"]
@@ -74,6 +100,7 @@ def main():
     run([fusesoc, "--cores-root", "hw", "run", "--target=sim",
          "--mapping=lowrisc:prim_generic:all:0.1", f"--work-root={work}", "--setup",
          core], root, env, out / "fusesoc.log")
+    filelist = simulation_filelist(work, core, vroot, env)
     model = out / "model"
     # The upstream VERILATOR preprocessor branch selects the non-UVM RTL-only flow.
     run([vroot / "bin/verilator", "--binary", "--timing", "--assert", "-UVERILATOR",
@@ -86,7 +113,7 @@ def main():
          "+define+UVM_REG_DATA_WIDTH=32", "+define+UVM_REG_BYTENABLE_WIDTH=4",
          "+define+SIMULATION", "+define+DUT_HIER=tb.dut", *case.get("build_opts", []), f"+incdir+{uvm}",
          "-CFLAGS", shlex.join([f"-I{compat}", f"-I{uvm / 'dpi'}", f"-I{backend}"]),
-         uvm / "uvm_pkg.sv", "-f", core.replace(":", "_") + ".scr", compat / "uvm_dpi.cc"],
+         uvm / "uvm_pkg.sv", "-f", filelist, compat / "uvm_dpi.cc"],
         work, env, out / "compile.log")
     logfile = out / f"{args.test}-{args.seed}.log"
     test_class = case.get("test_class", f"{ip}_base_test")

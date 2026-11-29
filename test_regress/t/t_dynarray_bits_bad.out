@@ -1,0 +1,10 @@
+%Error: t/t_dynarray_bits_bad.v:12:21: $bits of a dynamically sized type requires an expression (IEEE 1800-2023 20.6.2)
+                                     : ... note: In instance 't'
+   12 |     $display("%0d", $bits(words_t));
+      |                     ^~~~~
+        ... See the manual at https://verilator.org/verilator_doc.html?v=latest for more assistance.
+%Error: t/t_dynarray_bits_bad.v:13:21: $bits cannot enclose a function returning a dynamically sized type (IEEE 1800-2023 20.6.2)
+                                     : ... note: In instance 't'
+   13 |     $display("%0d", $bits(make_words()));
+      |                     ^~~~~
+%Error: Exiting due to

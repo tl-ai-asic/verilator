@@ -1,0 +1,6 @@
+%Error-UNSUPPORTED: t/t_dynarray_bits_unsup.v:7:27: Unsupported: Runtime array dimension without a fixed-size element expression
+                                                  : ... note: In instance 't'
+    7 |   initial $display("%0d", $bits(rows));
+      |                           ^~~~~
+                    ... For error description see https://verilator.org/warn/UNSUPPORTED?v=latest
+%Error: Exiting due to

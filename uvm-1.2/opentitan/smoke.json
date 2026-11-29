@@ -8,6 +8,8 @@
     "aon_timer_csr_rw": {"ip": "aon_timer", "sequence": "aon_timer_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_rw"]},
     "aon_timer_smoke": {"ip": "aon_timer", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
+    "dma_generic_smoke": {"ip": "dma"},
+    "dma_handshake_smoke": {"ip": "dma"},
     "i3c_csr_hw_reset": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
     "i3c_csr_rw": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
     "mbx_csr_hw_reset": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_hw_reset"]},

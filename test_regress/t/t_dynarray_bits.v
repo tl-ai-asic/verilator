@@ -7,11 +7,18 @@
 module t;
 
   integer a[];
+  typedef bit [4:0] queue_t[$];
+  queue_t q;
 
   initial begin
     if ($bits(a) != 0) $stop;
     a = new[10];
     if ($bits(a) != 10 * 32) $stop;
+    if ($bits(q) != 0) $stop;
+    q.push_back(5'd3);
+    if ($bits(q) != 5) $stop;
+    $write("*-* All Finished *-*\n");
+    $finish;
   end
 
 endmodule
