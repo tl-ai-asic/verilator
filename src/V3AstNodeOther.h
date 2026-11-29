@@ -579,8 +579,8 @@ public:
     ASTGEN_MEMBERS_AstBind;
     void dump(std::ostream& str) const override;
     void dumpJson(std::ostream& str) const override;
-    bool isSame(const AstNode* samep) const override {
-        return targetModule() == VN_AS(samep, Bind)->targetModule();
+    bool sameNode(const AstNode* samep) const override {
+        return targetModule() == VN_DBG_AS(samep, Bind)->targetModule();
     }
     // ACCESSORS
     const std::string& targetModule() const { return m_targetModule; }
