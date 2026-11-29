@@ -29,6 +29,7 @@ HDL_BACKEND = SOURCE_ROOT / 'test_regress/t/uvm/v2017_1_0/dpi'
 COMPILE_TIMEOUT = 240
 RUN_TIMEOUT = int(os.environ.get('UVM_REGRESSION_RUN_TIMEOUT', '45'))
 EXAMPLE_TIMEOUT = int(os.environ.get('UVM_REGRESSION_EXAMPLE_TIMEOUT', '150'))
+VHDL_BACKDOOR_EXAMPLES = ('70regs/30bkdr/01hdl-vhdl', '70regs/30bkdr/02vhdl')
 VERILATOR = Path(os.environ.get('UVM_REGRESSION_VERILATOR', SOURCE_ROOT / 'bin/verilator'))
 ENV = os.environ.copy()
 for name in ('VERILATOR_ROOT', 'VERILATOR_BIN', 'MAKEFLAGS'):
@@ -148,7 +149,7 @@ def run_case(case, jobs):
     try:
         if case == '11tlm/20tlm2/80examples/systemC/user':
             status, detail = 'blocked', 'example uses a vendor SystemC co-simulation harness'
-        elif case.startswith(('70regs/30bkdr/01hdl-vhdl', '70regs/30bkdr/02vhdl')):
+        elif case.startswith(VHDL_BACKDOOR_EXAMPLES):
             status, detail = 'blocked', 'mixed-language recipe requires a VHDL simulator'
         elif (cwd / 'test.pl').exists():
             status, detail = run_script(cwd, logs)
@@ -264,7 +265,7 @@ def discover_cases(match, name):
                   if path.is_file() and match in str(path.relative_to(CHECKOUT / 'tests')))
 
 
-def main():
+def main(*, case_filter=None):
     global VERILATOR
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', choices=('sv', 'scripts', 'all'), default='all')
@@ -272,6 +273,7 @@ def main():
     parser.add_argument('--build-jobs', type=int, default=2)
     parser.add_argument('--match', default='', help='select paths containing this string')
     parser.add_argument('--case-list', type=Path, help='select test directories listed in a file')
+    parser.add_argument('--list', action='store_true', help='print the selected cases and exit')
     parser.add_argument('--label', default='run', help='prefix for the new results directory')
     parser.add_argument('--verilator', type=Path, default=VERILATOR,
                         help='Verilator launcher path, defaulting to this checkout')
@@ -282,6 +284,26 @@ def main():
         parser.error('use letters, digits, underscores, or hyphens for --label')
     if options.workers < 1 or options.build_jobs < 1:
         parser.error('--workers and --build-jobs must be positive')
+
+    sv = discover_cases(options.match, 'test.sv') if options.stage != 'scripts' else []
+    scripts = discover_cases(options.match, 'test.pl') if options.stage != 'sv' else []
+    if case_filter is not None:
+        sv = [case for case in sv if case_filter(case)]
+        scripts = [case for case in scripts if case_filter(case)]
+    if options.case_list:
+        selected = set(options.case_list.read_text().splitlines())
+        unknown = selected - set(sv) - set(scripts) - {''}
+        if unknown:
+            parser.error(f'test directories outside this selection: {", ".join(sorted(unknown))}')
+        sv = [case for case in sv if case in selected]
+        scripts = [case for case in scripts if case in selected]
+    total = len(sv) + len(scripts)
+    if not total:
+        parser.error('no test cases match the selection')
+    if options.list:
+        print('\n'.join([*sv, *scripts]))
+        return 0
+
     VERILATOR = options.verilator.expanduser().resolve()
     if not VERILATOR.is_file() or not os.access(VERILATOR, os.X_OK):
         parser.error(f'Verilator launcher is missing or not executable: {VERILATOR}')
@@ -293,20 +315,6 @@ def main():
         parser.error(f'Verilator did not start. Build the checkout or set --verilator.\n{error.stdout.strip()}')
     except (OSError, subprocess.TimeoutExpired) as error:
         parser.error(f'Verilator did not start: {error}')
-
-    sv = discover_cases(options.match, 'test.sv') if options.stage != 'scripts' else []
-    scripts = discover_cases(options.match, 'test.pl') if options.stage != 'sv' else []
-    if options.case_list:
-        selected = set(options.case_list.read_text().splitlines())
-        unknown = selected - set(sv) - set(scripts) - {''}
-        if unknown:
-            parser.error(f'test directories outside this selection: {", ".join(sorted(unknown))}')
-        sv = [case for case in sv if case in selected]
-        scripts = [case for case in scripts if case in selected]
-    total = len(sv) + len(scripts)
-    if not total:
-        parser.error('no test cases match the selection')
-
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     output_dir = options.output_dir.expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -317,6 +325,7 @@ def main():
     print(f'Results directory: {RUN_DIR}', flush=True)
 
     counts = Counter()
+    accepted_statuses = ('pass',) if case_filter is not None else ('pass', 'blocked')
     unexpected = 0
     with (RUN_DIR / 'results.jsonl').open('w') as output:
         def record(result):
@@ -326,7 +335,7 @@ def main():
                 result['failure_control'] = True
                 if status in ('pass', 'blocked', 'timeout'):
                     unexpected += 1
-            elif status not in ('pass', 'blocked'):
+            elif status not in accepted_statuses:
                 unexpected += 1
             counts[status] += 1
             output.write(json.dumps(result) + '\n')

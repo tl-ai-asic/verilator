@@ -15,7 +15,26 @@ The snapshot was tested with Verilator `5.055 devel` at `664f8840e`.
 ## Run
 
 Build Verilator in the checkout and have Python 3, Perl, GNU Make, a C++20
-compiler, and Z3 on `PATH`. Then run from the repository root.
+compiler, and Z3 on `PATH`. To run the standard tests applicable to two-state
+Verilator, use this command from the repository root.
+
+```sh
+python3 uvm-1.2/run_applicable.py --workers 8 --build-jobs 2
+```
+
+The bundled release selects 462 cases. The runner follows Accellera's numbered
+test-directory discovery and excludes the two X/Z formatting checks, vendor
+and mixed-language cases, and three checks that assume a particular ordering
+or timing outcome. The case-specific exclusions are listed in `run_applicable.py`.
+Tests that verify an expected compiler or simulator diagnostic are included.
+Every selected case must pass for the runner to exit successfully.
+
+Use `--list` to print the selected paths without building or running anything.
+For example, `python3 uvm-1.2/run_applicable.py --stage scripts --list` lists
+the 46 Perl and Makefile cases. Both runners accept the options below.
+
+To run the full inventory, including the intentional failure controls, use the
+original runner.
 
 ```sh
 python3 uvm-1.2/run.py --workers 8 --build-jobs 2
