@@ -3588,6 +3588,27 @@ class WidthVisitor final : public VNVisitor {
                 VL_DO_DANGLING(pushDeletep(nodep), nodep);
                 return;
             }
+            if (VN_IS(toDtp, DynArrayDType) && VN_IS(fromDtp, DynArrayDType)) {
+                const AstNodeDType* const dstp = toDtp->subDTypep()->skipRefp();
+                const AstNodeDType* const srcp = fromDtp->subDTypep()->skipRefp();
+                // Each source element splits into whole destination elements (IEEE
+                // 1800-2023 6.24.3).
+                if (srcp->isIntegralOrPacked() && dstp->isIntegralOrPacked()
+                    && srcp->width() > dstp->width() && srcp->width() % dstp->width() == 0) {
+                    AstNodeExpr* const newp
+                        = new AstCvtArrayToArray{nodep->fileline(),
+                                                 nodep->fromp()->unlinkFrBack(),
+                                                 toDtp,
+                                                 false,
+                                                 1,
+                                                 dstp->width(),
+                                                 srcp->width()};
+                    newp->didWidth(true);
+                    nodep->replaceWith(newp);
+                    VL_DO_DANGLING(pushDeletep(nodep), nodep);
+                    return;
+                }
+            }
             const auto castable = AstNode::computeCastable(toDtp, fromDtp, nodep->fromp());
             // An equivalent array is assignment compatible, so cast as assigned
             // (IEEE 1800-2023 6.24.1), but otherwise casting an unpacked array or struct is a

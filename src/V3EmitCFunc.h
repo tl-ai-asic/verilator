@@ -545,7 +545,8 @@ public:
         if (nodep->reverse()) {
             puts("VL_REVCLONE_Q(");
         } else {
-            puts("VL_CLONE_Q(");
+            puts("VL_CLONE_Q<" + nodep->dtypep()->skipRefp()->subDTypep()->cType("", false, false)
+                 + ">(");
         }
         iterateAndNextConstNull(nodep->fromp());
         puts(", ");

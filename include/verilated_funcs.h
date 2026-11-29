@@ -2964,10 +2964,10 @@ inline WDataOutP VL_SEL_WWII(int obits, int lbits, WDataOutP owp, WDataInP const
     return owp;
 }
 
-template <typename T>
-inline VlQueue<T> VL_CLONE_Q(const VlQueue<T>& from, int lbits, int srcElementBits,
-                             int dstElementBits) {
-    VlQueue<T> ret;
+template <typename T_Dst, typename T_Src>
+inline VlQueue<T_Dst> VL_CLONE_Q(const VlQueue<T_Src>& from, int lbits, int srcElementBits,
+                                 int dstElementBits) {
+    VlQueue<T_Dst> ret;
     VL_COPY_Q(ret, from, lbits, srcElementBits, dstElementBits);
     return ret;
 }

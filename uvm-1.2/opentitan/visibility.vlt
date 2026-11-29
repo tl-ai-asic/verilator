@@ -3,5 +3,9 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 `verilator_config
+public_flat_rd -module "aon_timer" -var "aon_sleep_mode"
+public_flat_rd -module "aon_timer" -var "hw2reg"
+public_flat_rd -module "aon_timer_reg_top" -var "aon_*_we"
 public_flat_rw -module "prim_onehot_check" -var "*_i"
 public_flat_rd -module "prim_sparse_fsm_flop" -var "state_o"
+public_flat_rd -module "prim_subreg*" -var "q"

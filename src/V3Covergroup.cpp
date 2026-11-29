@@ -338,7 +338,7 @@ class FunctionalCoverageVisitor final : public VNVisitor {
     // Prefixes of the constructor temporaries of constructed bins, as coverpoint and bin names
     // alone may repeat: coverpoint 'a_' bins 'b', and coverpoint 'a' bins '_b'
     V3UniqueNames m_sizedNames{"__Vsized"};
-    std::set<const AstCoverBin*> m_argumentBins;  // Value lists using constructor inputs
+    std::set<const AstCoverBin*> m_argumentBins;  // Value lists evaluated at construction
     // Names of the transition sequence states, as a bin may hold several sequences
     V3UniqueNames m_seqposNames{"__Vseqpos"};
     VDouble0 m_statTransitionTables;  // Statistic tracking
@@ -4598,7 +4598,7 @@ class FunctionalCoverageVisitor final : public VNVisitor {
                 bool other = false;
                 for (AstNode* const rangep : VNList<AstNode>{binp->rangesp()}) {
                     rangep->foreach([&](const AstVarRef* refp) {
-                        if (inputMembers.count(refp->varp()))
+                        if (inputMembers.count(refp->varp()) || refp->varp()->isConst())
                             input = true;
                         else
                             other = true;

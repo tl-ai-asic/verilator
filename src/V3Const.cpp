@@ -2529,7 +2529,9 @@ class ConstVisitor final : public VNVisitor {
                 VL_DO_DANGLING(pushDeletep(nodep->unlinkFrBack()), nodep);
                 return true;
             }
-        } else if (m_doV && VN_IS(nodep->lhsp(), Concat)) {
+        } else if (m_doV && VN_IS(nodep->lhsp(), Concat)
+                   && !VN_IS(nodep->rhsp()->dtypep(), StreamDType)) {
+            // A dynamic stream must first be packed to the width of the whole destination.
             bool need_temp = false;
             // A blocking assignment with an intra-assignment timing control evaluates its value,
             // then waits once (IEEE 1800-2023 9.4.5), here to assign a temporary for the parts
