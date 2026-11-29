@@ -10,3 +10,5 @@ python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" pattgen_smoke
 ```
 
 Run from the Verilator checkout. Use `--help` for the supported cases and seed, wall-time limit, build-directory, and parallel build options. The default output directory is `$OPENTITAN/build/verilator-uvm/<ip>`. It contains the FuseSoC file list, compiled model, and build and simulation logs.
+
+The upstream `cheriot_mem_sys_smoke_vseq` has an empty sequence body. Its pass checks that UVM starts, completes its phases, and exits cleanly. It provides no memory-transaction coverage.
