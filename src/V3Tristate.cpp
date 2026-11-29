@@ -2416,7 +2416,7 @@ class TristateVisitor final : public TristateBaseVisitor {
     AstVarRef* connectStrengthOutput(AstPin* pinp, AstVar* portp) {
         FileLine* const fl = pinp->fileline();
         AstVar* const varp = new AstVar{fl, VVarType::MODULETEMP,
-                                       "__VtriPort" + cvtToStr(m_unique++), portp->dtypep()};
+                                        "__VtriPort" + cvtToStr(m_unique++), portp->dtypep()};
         m_modp->addStmtsp(varp);
         AstPin* const newp = new AstPin{fl, pinp->pinNum(), portp->name(),
                                         new AstVarRef{fl, varp, VAccess::WRITE}};
