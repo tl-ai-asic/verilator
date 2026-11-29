@@ -23,3 +23,5 @@ I3C inherits the CSR reset and read/write smoke tests from OpenTitan's common CS
 The SoC debug controller runs the inherited CSR smoke cases. Its IP-specific `soc_dbg_ctrl_smoke_vseq` reports an unconditional UVM error with the message `FIXME`. The checked-in sequence needs stimulus before that case can pass.
 
 The mailbox CSR reset and read/write sequences pass with the common register-model checks. Its transaction sequence, `mbx_smoke_vseq`, currently fails the TL-UL `pendingReqPerSrc_A` assertion at seed 1.
+
+The USB device smoke sends a SETUP request, transfers data over the USB pins, and checks the device responses against the scoreboard's reference model.
