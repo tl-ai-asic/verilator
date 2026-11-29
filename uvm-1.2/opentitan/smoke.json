@@ -1,14 +1,20 @@
 {
-  "adc_ctrl_smoke": {"ip": "adc_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
-  "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
-  "i3c_csr_hw_reset": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
-  "i3c_csr_rw": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
-  "mbx_csr_hw_reset": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_hw_reset"]},
-  "mbx_csr_rw": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_rw"]},
-  "pattgen_smoke": {"ip": "pattgen", "run_opts": ["+cdc_instrumentation_enabled=1"]},
-  "rv_timer_random": {"ip": "rv_timer", "run_opts": ["+cdc_instrumentation_enabled=1", "+test_timeout_ns=10000000000"]},
-  "soc_dbg_ctrl_csr_hw_reset": {"ip": "soc_dbg_ctrl", "sequence": "soc_dbg_ctrl_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
-  "soc_dbg_ctrl_csr_rw": {"ip": "soc_dbg_ctrl", "sequence": "soc_dbg_ctrl_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
-  "sysrst_ctrl_smoke": {"ip": "sysrst_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
-  "uart_smoke": {"ip": "uart", "run_opts": ["+cdc_instrumentation_enabled=1"]}
+  "license": [
+    "SPDX-FileCopyrightText: 2026 Tao Liu",
+    "SPDX-License-Identifier: Apache-2.0"
+  ],
+  "tests": {
+    "adc_ctrl_smoke": {"ip": "adc_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+    "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
+    "i3c_csr_hw_reset": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
+    "i3c_csr_rw": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
+    "mbx_csr_hw_reset": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_hw_reset"]},
+    "mbx_csr_rw": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_rw"]},
+    "pattgen_smoke": {"ip": "pattgen", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+    "rv_timer_random": {"ip": "rv_timer", "run_opts": ["+cdc_instrumentation_enabled=1", "+test_timeout_ns=10000000000"]},
+    "soc_dbg_ctrl_csr_hw_reset": {"ip": "soc_dbg_ctrl", "sequence": "soc_dbg_ctrl_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
+    "soc_dbg_ctrl_csr_rw": {"ip": "soc_dbg_ctrl", "sequence": "soc_dbg_ctrl_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
+    "sysrst_ctrl_smoke": {"ip": "sysrst_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+    "uart_smoke": {"ip": "uart", "run_opts": ["+cdc_instrumentation_enabled=1"]}
+  }
 }

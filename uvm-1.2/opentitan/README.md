@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tao Liu
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # OpenTitan IP UVM smoke tests
 
 These cases use OpenTitan's FuseSoC simulation cores and the Accellera UVM 1.2 library in this repository. Each case runs a named DVSim smoke sequence at one seed. The runner requires the sequence to finish, the OpenTitan pass banner, and zero UVM warnings, errors, and fatals.

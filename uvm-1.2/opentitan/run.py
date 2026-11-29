@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 lowRISC contributors
 # Copyright lowRISC contributors (OpenTitan project).
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
@@ -37,7 +38,7 @@ def run(command, cwd, env, log, timeout=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    cases = json.loads((HERE / "smoke.json").read_text())
+    cases = json.loads((HERE / "smoke.json").read_text())["tests"]
     parser.add_argument("--opentitan", required=True, type=Path)
     parser.add_argument("--verilator-root", type=Path, default=HERE.parents[1])
     parser.add_argument("test", choices=sorted(cases))
