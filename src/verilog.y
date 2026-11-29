@@ -74,8 +74,8 @@ static AstNode* PULL_STRENGTH_LIST(AstNode* pullsp, AstStrengthSpec* specp) {
         AstPull* const pullp = VN_AS(pullsp, Pull);
         pullsp = pullp->nextp() ? pullp->nextp()->unlinkFrBackWithNext() : nullptr;
         FileLine* const fl = pullp->fileline();
-        AstConst* const valuep = new AstConst{fl, AstConst::StringToParse{},
-                                             pullp->direction() ? "'1" : "'0"};
+        AstConst* const valuep
+            = new AstConst{fl, AstConst::StringToParse{}, pullp->direction() ? "'1" : "'0"};
         AstAssignW* const assignp = new AstAssignW{fl, pullp->lhsp()->unlinkFrBack(), valuep};
         resultp = AstNode::addNextNull(resultp, new AstAlways{assignp});
         pullp->deleteTree();
