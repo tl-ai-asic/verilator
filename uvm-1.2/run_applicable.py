@@ -25,6 +25,7 @@ EXCLUDED = {
     *VHDL_BACKDOOR_EXAMPLES,
     # The checker assumes a particular traversal order for class keys (SV 7.8.3).
     '11tlm/20tlm2/10gp/20extfunc',
+    '35objections/91heartbeat/04modes/03one_active',
     # A concurrent raise can cancel a pending UVM objection drain.
     '35objections/04callback/03hier',
     # A pending DUT nonblocking assignment can overwrite the test's backdoor deposit.

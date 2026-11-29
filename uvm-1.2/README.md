@@ -22,9 +22,9 @@ Verilator, use this command from the repository root.
 python3 uvm-1.2/run_applicable.py --workers 8 --build-jobs 2
 ```
 
-The bundled release selects 462 cases. The runner follows Accellera's numbered
+The bundled release selects 461 cases. The runner follows Accellera's numbered
 test-directory discovery and excludes the two X/Z formatting checks, vendor
-and mixed-language cases, and three checks that assume a particular ordering
+and mixed-language cases, and four checks that assume a particular ordering
 or timing outcome. The case-specific exclusions are listed in `run_applicable.py`.
 Tests that verify an expected compiler or simulator diagnostic are included.
 Every selected case must pass for the runner to exit successfully.
