@@ -982,6 +982,12 @@ class LinkParseVisitor final : public VNVisitor {
     void visit(AstPropSpec* nodep) override {
         cleanFileline(nodep);
         AstSClocked* const clockedp = VN_CAST(nodep->propp(), SClocked);
+        if (AstPropStrength* const strengthp
+            = VN_CAST(clockedp ? clockedp->exprp() : nodep->propp(), PropStrength)) {
+            nodep->propStrength(strengthp->strength());
+            strengthp->replaceWith(strengthp->exprp()->unlinkFrBack());
+            VL_DO_DANGLING(pushDeletep(strengthp), strengthp);
+        }
         if (clockedp && !nodep->sensesp()) {
             nodep->addSensesp(clockedp->sensesp()->unlinkFrBackWithNext());
             clockedp->replaceWith(clockedp->exprp()->unlinkFrBack());
@@ -995,11 +1001,8 @@ class LinkParseVisitor final : public VNVisitor {
         iterateChildren(nodep);
         AstSExpr* const seqp = VN_CAST(nodep->exprp(), SExpr);
         AstDelay* const delayp = seqp ? VN_CAST(seqp->delayp(), Delay) : nullptr;
-        if (AstPropSpec* const specp = VN_CAST(nodep->backp(), PropSpec)) {
-            specp->propStrength(nodep->strength());
-            nodep->replaceWith(nodep->exprp()->unlinkFrBack());
-        } else if (nodep->strength() == VPropStrength::STRONG && delayp && delayp->isUnbounded()
-                   && !seqp->preExprp() && !seqp->exprp()->isMultiCycleSva()) {
+        if (nodep->strength() == VPropStrength::STRONG && delayp && delayp->isUnbounded()
+            && !seqp->preExprp() && !seqp->exprp()->isMultiCycleSva()) {
             // strong(##[n:$] b) is s_eventually[n:$] b for a boolean b.
             nodep->replaceWith(new AstEventually{nodep->fileline(), seqp->exprp()->unlinkFrBack(),
                                                  delayp->lhsp()->unlinkFrBack(),
