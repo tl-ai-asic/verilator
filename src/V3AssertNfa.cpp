@@ -3269,6 +3269,12 @@ class AssertNfaVisitor final : public VNVisitor {
             // Blackbox only the ranged eventually, leaving surrounding sequences to the NFA.
             specp->propp()->foreach([this](AstEventually* ep) {
                 if (!ep->loBoundp()) return;
+                const AstImplication* const implp = VN_CAST(ep->backp(), Implication);
+                if (implp && implp->rhsp() == ep && ep->isStrong()
+                    && VN_IS(ep->hiBoundp(), Unbounded) && VN_IS(ep->loBoundp(), Const)
+                    && !hasMultiCycleExpr(ep->exprp())) {
+                    return;
+                }
                 ep->v3warn(E_UNSUPPORTED,
                            "Unsupported: " << ep->verilogKwd() << "[] (in property expression)");
                 ep->replaceWith(new AstConst{ep->fileline(), AstConst::BitTrue{}});

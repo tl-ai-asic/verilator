@@ -26,6 +26,16 @@
     "i2c_host_smoke": {"ip": "i2c", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "i3c_csr_hw_reset": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
     "i3c_csr_rw": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
+    "kmac_smoke": {
+      "ip": "kmac",
+      "sec_cm_bind_tops": ["sec_cm_prim_count_bind", "sec_cm_prim_onehot_check_bind", "sec_cm_prim_sparse_fsm_flop_bind"],
+      "build_opts": ["+define+EN_MASKING=0", "+define+EN_FULL_KMAC=1", "+define+SW_KEY_MASKED=0"],
+      "run_opts": ["+cdc_instrumentation_enabled=1", "+enable_masking=0", "+enable_full_kmac=1", "+sw_key_masked=0"],
+      "sequence_list": {
+        "path": "src/lowrisc_dv_kmac_env_0.1/seq_lib/kmac_vseq_list.sv",
+        "omit": ["kmac_common_vseq.sv", "kmac_lc_escalation_vseq.sv"]
+      }
+    },
     "mbx_csr_hw_reset": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_hw_reset"]},
     "mbx_csr_rw": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_rw"]},
     "mbx_doe_intr_msg": {"ip": "mbx", "build_opts": ["-MAKEFLAGS", "OPT_FAST=-O2"], "run_opts": ["+cdc_instrumentation_enabled=1"]},

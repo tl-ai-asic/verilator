@@ -12,7 +12,7 @@ module t;
   if (1) begin : gen_target
     leaf inst();
   end
-  if (0) begin : gen_source
+  if (1) begin : gen_source
     bind t.gen_target.inst marker other();
   end
 endmodule

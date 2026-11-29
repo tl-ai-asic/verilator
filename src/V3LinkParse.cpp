@@ -990,6 +990,27 @@ class LinkParseVisitor final : public VNVisitor {
         iterateChildren(nodep);
     }
 
+    void visit(AstPropStrength* nodep) override {
+        cleanFileline(nodep);
+        iterateChildren(nodep);
+        AstSExpr* const seqp = VN_CAST(nodep->exprp(), SExpr);
+        AstDelay* const delayp = seqp ? VN_CAST(seqp->delayp(), Delay) : nullptr;
+        if (AstPropSpec* const specp = VN_CAST(nodep->backp(), PropSpec)) {
+            specp->propStrength(nodep->strength());
+            nodep->replaceWith(nodep->exprp()->unlinkFrBack());
+        } else if (nodep->strength() == VPropStrength::STRONG && delayp && delayp->isUnbounded()
+                   && !seqp->preExprp() && !seqp->exprp()->isMultiCycleSva()) {
+            // strong(##[n:$] b) is s_eventually[n:$] b for a boolean b.
+            nodep->replaceWith(new AstEventually{nodep->fileline(), seqp->exprp()->unlinkFrBack(),
+                                                 delayp->lhsp()->unlinkFrBack(),
+                                                 delayp->rhsp()->unlinkFrBack(), true});
+        } else {
+            nodep->v3warn(E_UNSUPPORTED, "Unsupported: nested sequence strength on this operand");
+            nodep->replaceWith(new AstConst{nodep->fileline(), AstConst::BitFalse{}});
+        }
+        VL_DO_DANGLING(pushDeletep(nodep), nodep);
+    }
+
     void visit(AstGenBlock* nodep) override {
         V3Control::applyCoverageBlock(m_modp, nodep);
         cleanFileline(nodep);

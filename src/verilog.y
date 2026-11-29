@@ -6794,14 +6794,6 @@ property_spec<propSpecp>:               // IEEE: property_spec
 property_exprSpec<propSpecp>:  // A property expression plus explicit weak/strong strength
                 pexpr
                         { $$ = new AstPropSpec{$1->fileline(), nullptr, nullptr, $1}; }
-        |       clocking_eventE ySTRONG '(' sexpr ')'
-                        { $$ = new AstPropSpec{$1 ? $<fl>1 : $2, nullptr, nullptr,
-                                               $1 ? new AstSClocked{$<fl>1, $1, $4} : $4,
-                                               VPropStrength::STRONG}; }
-        |       clocking_eventE yWEAK '(' sexpr ')'
-                        { $$ = new AstPropSpec{$1 ? $<fl>1 : $2, nullptr, nullptr,
-                                               $1 ? new AstSClocked{$<fl>1, $1, $4} : $4,
-                                               VPropStrength::WEAK}; }
         ;
 
 property_exprCaseIf<nodeExprp>:  // IEEE: part of property_expr for if/case
@@ -6883,6 +6875,11 @@ pexpr<nodeExprp>:  // IEEE: property_expr  (The name pexpr is important as regex
         //                      // IEEE-2009: property_statement
         //                      // IEEE-2012: yIF and yCASE
         |       property_exprCaseIf                     { $$ = $1; }
+        |       ySTRONG '(' sexpr ')'                   {
+                            $$ = new AstPropStrength{$1, $3, VPropStrength::STRONG};
+                            PARSEP->importIfInStd($1, "process");
+                        }
+        |       yWEAK '(' sexpr ')'                     { $$ = new AstPropStrength{$1, $3, VPropStrength::WEAK}; }
         //
         //                      // IEEE: "sequence_expr yP_POUNDMINUSPD pexpr" (followed-by #-#/#=#)
         //                      // Reuses AstImplication with m_isFollowedBy to carry non-vacuous-fail polarity
@@ -6912,7 +6909,10 @@ pexpr<nodeExprp>:  // IEEE: property_expr  (The name pexpr is important as regex
                             PARSEP->importIfInStd($1, "process");
                         }
         |       yS_EVENTUALLY '[' constExpr ':' constExpr ']' pexpr  %prec prS_EVENTUALLY
-                        { $$ = new AstEventually{$1, $7, $3, $5, true}; }
+                        {
+                            $$ = new AstEventually{$1, $7, $3, $5, true};
+                            PARSEP->importIfInStd($1, "process");
+                        }
         |       yEVENTUALLY '[' constExpr ':' constExpr ']' pexpr  %prec prEVENTUALLY
                         { $$ = new AstEventually{$1, $7, $3, $5, false}; }
         |       ~o~pexpr yUNTIL pexpr

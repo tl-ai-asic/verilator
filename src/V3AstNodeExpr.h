@@ -2242,6 +2242,23 @@ public:
     bool isStrong() const { return m_isStrong; }
     bool isMultiCycleSva() const override { return true; }
 };
+class AstPropStrength final : public AstNodeExpr {
+    // Sequence promoted to a strong or weak property (IEEE 1800-2023 16.12.1)
+    // @astgen op1 := exprp : AstNodeExpr
+    const VPropStrength m_strength;  // Required completion at the end of simulation
+public:
+    AstPropStrength(FileLine* fl, AstNodeExpr* exprp, VPropStrength strength)
+        : ASTGEN_SUPER_PropStrength(fl)
+        , m_strength{strength} {
+        this->exprp(exprp);
+        dtypeSetBit();
+    }
+    ASTGEN_MEMBERS_AstPropStrength;
+    VPropStrength strength() const { return m_strength; }
+    string emitVerilog() override { V3ERROR_NA_RETURN(""); }
+    string emitC() override { V3ERROR_NA_RETURN(""); }
+    bool cleanOut() const override { V3ERROR_NA_RETURN(false); }
+};
 class AstRand final : public AstNodeExpr {
     // $random/$random(seed) or $urandom/$urandom(seed)
     // Return a random number, based upon width()

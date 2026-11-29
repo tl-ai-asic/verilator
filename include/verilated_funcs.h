@@ -2972,10 +2972,10 @@ inline VlQueue<T_Dst> VL_CLONE_Q(const VlQueue<T_Src>& from, int lbits, int srcE
     return ret;
 }
 
-template <typename T>
-inline VlQueue<T> VL_REVCLONE_Q(const VlQueue<T>& from, int lbits, int srcElementBits,
-                                int dstElementBits) {
-    VlQueue<T> ret;
+template <typename T_Dst, typename T_Src>
+inline VlQueue<T_Dst> VL_REVCLONE_Q(const VlQueue<T_Src>& from, int lbits, int srcElementBits,
+                                    int dstElementBits) {
+    VlQueue<T_Dst> ret;
     VL_REVCOPY_Q(ret, from, lbits, srcElementBits, dstElementBits);
     return ret;
 }
@@ -3186,25 +3186,6 @@ inline VlUnpacked<T_Value, N_Depth> VL_PACK_REVERSED(const VlUnpacked<T_Value, N
     VlUnpacked<T_Value, N_Depth> ret;
     for (size_t i = 0; i < N_Depth; ++i) ret[i] = q[N_Depth - 1 - i];
     return ret;
-}
-
-// Overloads for VlUnpacked source -> VlQueue destination
-template <typename T, std::size_t N_Depth>
-inline void VL_COPY_Q(VlQueue<T>& q, const VlUnpacked<T, N_Depth>& from, int lbits,
-                      int srcElementBits, int dstElementBits) {
-    VlQueue<T> srcQ;
-    srcQ.renew(N_Depth);
-    for (size_t i = 0; i < N_Depth; ++i) srcQ.atWrite(i) = from[i];
-    VL_COPY_Q(q, srcQ, lbits, srcElementBits, dstElementBits);
-}
-
-template <typename T, std::size_t N_Depth>
-inline void VL_REVCOPY_Q(VlQueue<T>& q, const VlUnpacked<T, N_Depth>& from, int lbits,
-                         int srcElementBits, int dstElementBits) {
-    VlQueue<T> srcQ;
-    srcQ.renew(N_Depth);
-    for (size_t i = 0; i < N_Depth; ++i) srcQ.atWrite(i) = from[N_Depth - 1 - i];
-    VL_COPY_Q(q, srcQ, lbits, srcElementBits, dstElementBits);
 }
 
 //======================================================================

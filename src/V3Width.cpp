@@ -2191,7 +2191,7 @@ class WidthVisitor final : public VNVisitor {
         assertAtExpr(nodep);
         if (m_vup->prelim()) {
             iterateCheckSizedSelf(nodep, "LHS", nodep->exprp(), SELF, BOTH,
-                                  /* deferUntyped */ true);
+                                  /* deferUntyped */ true, /* allowUnpacked */ true);
             userIterate(nodep->sentreep(), nullptr);
             nodep->dtypeSetBit();
         }
@@ -8801,6 +8801,27 @@ class WidthVisitor final : public VNVisitor {
                 nodep->v3error("class 'new()' cannot be virual (IEEE 1800-2023 18.3)");
             if (nodep->isStatic())
                 nodep->v3error("class 'new()' cannot be static (IEEE 1800-2023 18.3)");
+        }
+        // Function hasn't been widthed, so make it so.
+        // Would use user1 etc, but V3Width called from too many places to spend a user
+        nodep->doingWidth(true);
+        VL_RESTORER(m_funcp);
+        VL_RESTORER(m_ftaskp);
+        m_ftaskp = nodep;
+        // First width the function variable, as if is a recursive function we need data type
+        if (nodep->fvarp()) userIterate(nodep->fvarp(), nullptr);
+        if (nodep->isConstructor()) {
+            // Pretend it's void so less special casing needed when look at dtypes
+            nodep->dtypeSetVoid();
+        } else if (nodep->fvarp()) {
+            m_funcp = VN_AS(nodep, Func);
+            UASSERT_OBJ(m_funcp, nodep, "FTask with function variable, but isn't a function");
+            nodep->dtypeFrom(nodep->fvarp());  // Which will get it from fvarp()->dtypep()
+        }
+        userIterateChildren(nodep, nullptr);
+
+        // Enum methods in declaration initializers resolve to constants during widthing.
+        if (nodep->isConstructor()) {
             AstNode* firstp = nullptr;
             for (AstNode* const itemp : nodep->stmtspList()) {
                 if (AstStmtExpr* const sep = VN_CAST(itemp, StmtExpr)) {
@@ -8823,23 +8844,6 @@ class WidthVisitor final : public VNVisitor {
                 firstp = itemp;
             }
         }
-        // Function hasn't been widthed, so make it so.
-        // Would use user1 etc, but V3Width called from too many places to spend a user
-        nodep->doingWidth(true);
-        VL_RESTORER(m_funcp);
-        VL_RESTORER(m_ftaskp);
-        m_ftaskp = nodep;
-        // First width the function variable, as if is a recursive function we need data type
-        if (nodep->fvarp()) userIterate(nodep->fvarp(), nullptr);
-        if (nodep->isConstructor()) {
-            // Pretend it's void so less special casing needed when look at dtypes
-            nodep->dtypeSetVoid();
-        } else if (nodep->fvarp()) {
-            m_funcp = VN_AS(nodep, Func);
-            UASSERT_OBJ(m_funcp, nodep, "FTask with function variable, but isn't a function");
-            nodep->dtypeFrom(nodep->fvarp());  // Which will get it from fvarp()->dtypep()
-        }
-        userIterateChildren(nodep, nullptr);
 
         nodep->didWidth(true);
         nodep->doingWidth(false);

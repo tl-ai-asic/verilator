@@ -119,3 +119,19 @@ operations covering 100 words. The testbench initializes its behavioral memory
 through VPI. The simulation uses the RRAM configuration's bind top, `rram_ctrl_bind`.
 
     python3 uvm-1.2/opentitan/run.py --opentitan ../opentitan rram_ctrl_smoke
+
+The KMAC smoke runs ten hashes at seed 1 using the upstream unmasked build mode,
+its matching runtime configuration and the DPI digest scoreboard. Two sequences
+outside the smoke use simulator-specific assertion-control operands and are
+omitted from its generated sequence list.
+
+Apply the KMAC patch to the tested OpenTitan checkout. The coverage bind uses the
+local parameter forwarded to the child because a parameter expression cannot
+contain a hierarchical reference (IEEE 1800-2023 6.20.2). The DPI functions use
+`inout` for the caller-allocated digest buffer. A dynamic array actual cannot be
+passed to an `output` open-array DPI formal (7.7).
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/kmac-bind-and-dpi.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" kmac_smoke
+```

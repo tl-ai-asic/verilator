@@ -517,14 +517,22 @@ public:
         emitVarDecl(nodep);
     }
 
-    void visit(AstCvtArrayToArray* nodep) override {
-        if (nodep->reverse()) {
-            puts("VL_REVCLONE_Q(");
+    void emitArrayStreamSource(AstNodeExpr* srcp) {
+        if (const AstUnpackArrayDType* const dtp
+            = VN_CAST(srcp->dtypep()->skipRefp(), UnpackArrayDType)) {
+            puts("VlQueue<" + dtp->subDTypep()->cType("", false, false) + ">{");
+            if (!dtp->declRange().ascending()) puts("VL_PACK_REVERSED(");
+            iterateAndNextConstNull(srcp);
+            if (!dtp->declRange().ascending()) puts(")");
+            puts("}");
         } else {
-            puts("VL_CLONE_Q<" + nodep->dtypep()->skipRefp()->subDTypep()->cType("", false, false)
-                 + ">(");
+            iterateAndNextConstNull(srcp);
         }
-        iterateAndNextConstNull(nodep->fromp());
+    }
+    void visit(AstCvtArrayToArray* nodep) override {
+        puts(nodep->reverse() ? "VL_REVCLONE_Q<" : "VL_CLONE_Q<");
+        puts(nodep->dtypep()->skipRefp()->subDTypep()->cType("", false, false) + ">(");
+        emitArrayStreamSource(nodep->fromp());
         puts(", ");
         puts(cvtToStr(nodep->blockSize()));
         puts(", ");
@@ -749,7 +757,7 @@ public:
             iterateAndNextConstNull(nodep->lhsp());
             puts(", ");
             rhs = false;
-            iterateAndNextConstNull(castp->fromp());
+            emitArrayStreamSource(castp->fromp());
             puts(", ");
             puts(cvtToStr(unpackDtp && !castp->reverse() ? 0 : castp->blockSize()));
             puts(", ");

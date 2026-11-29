@@ -1,0 +1,101 @@
+SPDX-FileCopyrightText: 2026 lowRISC contributors
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/hw/ip/kmac/dv/cov/kmac_cov_bind.sv b/hw/ip/kmac/dv/cov/kmac_cov_bind.sv
+index bf679da..c436d1a 100644
+--- a/hw/ip/kmac/dv/cov/kmac_cov_bind.sv
++++ b/hw/ip/kmac/dv/cov/kmac_cov_bind.sv
+@@ -22,5 +22,5 @@ module kmac_cov_bind;
+   );
+
+-  bind kmac sha3pad_assert_if #(.EnMasking(u_sha3.u_pad.EnMasking)) sha3pad_assert_cov_if (
++  bind kmac sha3pad_assert_if #(.EnMasking(EnMasking)) sha3pad_assert_cov_if (
+     .clk_i (clk_i),
+     .rst_ni (rst_ni),
+diff --git a/hw/ip/kmac/dv/dpi/digestpp_dpi_pkg.sv b/hw/ip/kmac/dv/dpi/digestpp_dpi_pkg.sv
+index 918245e..4703e07 100644
+--- a/hw/ip/kmac/dv/dpi/digestpp_dpi_pkg.sv
++++ b/hw/ip/kmac/dv/dpi/digestpp_dpi_pkg.sv
+@@ -15,5 +15,5 @@ package digestpp_dpi_pkg;
+     input bit[7:0]          msg[],
+     input longint unsigned  msg_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -21,5 +21,5 @@ package digestpp_dpi_pkg;
+     input bit[7:0]          msg[],
+     input longint unsigned  msg_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -27,5 +27,5 @@ package digestpp_dpi_pkg;
+     input bit[7:0]          msg[],
+     input longint unsigned  msg_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -33,5 +33,5 @@ package digestpp_dpi_pkg;
+     input bit[7:0]          msg[],
+     input longint unsigned  msg_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -40,5 +40,5 @@ package digestpp_dpi_pkg;
+     input longint unsigned  msg_len,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -47,5 +47,5 @@ package digestpp_dpi_pkg;
+     input longint unsigned  msg_len,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -56,5 +56,5 @@ package digestpp_dpi_pkg;
+     input longint unsigned  msg_len,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -65,5 +65,5 @@ package digestpp_dpi_pkg;
+     input longint unsigned  msg_len,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -75,5 +75,5 @@ package digestpp_dpi_pkg;
+     input string            customization_str,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -85,5 +85,5 @@ package digestpp_dpi_pkg;
+     input string            customization_str,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -95,5 +95,5 @@ package digestpp_dpi_pkg;
+     input string            customization_str,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );
+
+@@ -105,4 +105,4 @@ package digestpp_dpi_pkg;
+     input string            customization_str,
+     input longint unsigned  output_len,
+-    output bit[7:0]         digest[]
++    inout bit[7:0]          digest[]
+   );

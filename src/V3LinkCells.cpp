@@ -720,6 +720,19 @@ class LinkCellsVisitor final : public VNVisitor {
         }
     }
 
+    void visit(AstGenIf* nodep) override {
+        // Hierarchical names and binds in an uninstantiated branch have no target.
+        // Keep the generate node for implicit block numbering (IEEE 1800-2023 27.6).
+        if (const AstConst* const condp = VN_CAST(nodep->condp(), Const)) {
+            if (condp->num().isNumber() && !condp->num().isFourState()) {
+                if (AstNode* const deadp = condp->isZero() ? nodep->thensp() : nodep->elsesp()) {
+                    pushDeletep(deadp->unlinkFrBackWithNext());
+                }
+            }
+        }
+        iterateChildren(nodep);
+    }
+
     void visit(AstBind* nodep) override {
         // Bind: Has cells underneath that need to be put into the new
         // module, and cells which need resolution

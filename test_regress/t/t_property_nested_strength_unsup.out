@@ -1,0 +1,5 @@
+%Error-UNSUPPORTED: t/t_property_nested_strength_unsup.v:6:41: Unsupported: nested sequence strength on this operand
+    6 |   assert property (@(posedge clk) a |-> weak(b ##2 a));
+      |                                         ^~~~
+                    ... For error description see https://verilator.org/warn/UNSUPPORTED?v=latest
+%Error: Exiting due to

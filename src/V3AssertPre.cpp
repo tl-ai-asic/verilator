@@ -1016,8 +1016,8 @@ private:
             return;
         }
         UASSERT(v3Global.rootp()->stdPackagep(), "Should be imported");
-        UASSERT_OBJ(!nodep->loBoundp(), nodep,
-                    "Ranged eventually should be removed by V3AssertNfa");
+        UASSERT_OBJ(!nodep->loBoundp() || VN_IS(nodep->hiBoundp(), Unbounded), nodep,
+                    "Finite eventually should be removed by V3AssertNfa");
 
         AstSenTree* const sentreep = newSenTree(nodep);
         if (!sentreep->sensesp()) {
@@ -1039,7 +1039,26 @@ private:
         AstLoop* const loopp = new AstLoop{flp};
         AstSampled* const condp
             = new AstSampled{flp, nodep->exprp()->unlinkFrBack(), nullptr, true};
-        loopp->addStmtsp(new AstLoopTest{flp, loopp, new AstLogNot{flp, condp}});
+        AstNodeExpr* waitp = new AstLogNot{flp, condp};
+        AstNodeExpr* livep = nullptr;
+        if (m_disablep) {
+            // A disable between ticks cancels every active attempt, including those before
+            // their first eligible tick. Each waiting process checks its membership on wakeup.
+            AstCMethodHard* const clearp = new AstCMethodHard{
+                flp, new AstVarRef{flp, activep, VAccess::WRITE}, VCMethod::ASSOC_CLEAR};
+            clearp->dtypep(activep->findVoidDType());
+            m_modp->addStmtsp(new AstAlways{
+                flp, VAlwaysKwd::ALWAYS,
+                new AstSenTree{flp, new AstSenItem{flp, VEdgeType::ET_POSEDGE,
+                                                   m_disablep->cloneTreePure(false)}},
+                new AstStmtExpr{flp, clearp}});
+            livep = new AstCMethodHard{flp, new AstVarRef{flp, activep, VAccess::READ},
+                                       VCMethod::ASSOC_EXISTS,
+                                       v3Global.rootp()->stdPackageProcessSelfp(flp)};
+            livep->dtypeSetBit();
+            waitp = new AstLogAnd{flp, livep->cloneTree(false), waitp};
+        }
+        loopp->addStmtsp(new AstLoopTest{flp, loopp, waitp});
         loopp->addStmtsp(new AstEventControl{flp, sentreep, nullptr});
 
         // Add assertion to the active set
@@ -1053,8 +1072,18 @@ private:
         // Main assertion block
         AstBegin* const bodyp = new AstBegin{flp, m_blockNames.get(""), nullptr, true};
         bodyp->addStmtsp(incrementp);
+        if (nodep->loBoundp() && !VN_AS(nodep->loBoundp(), Const)->isZero()) {
+            AstEventControl* const delayp
+                = new AstEventControl{flp, sentreep->cloneTree(false), nullptr};
+            delayp->countp(nodep->loBoundp()->unlinkFrBack());
+            bodyp->addStmtsp(delayp);
+        }
         bodyp->addStmtsp(loopp);
-        bodyp->addStmtsp(clausep);
+        if (livep) {
+            bodyp->addStmtsp(new AstIf{flp, livep, clausep});
+        } else {
+            bodyp->addStmtsp(clausep);
+        }
         bodyp->addStmtsp(deletep);
 
         // Validate assertion condition for each active assert
@@ -1066,14 +1095,17 @@ private:
             = new AstAssign{flp, new AstVarRef{flp, activeCountp, VAccess::WRITE},
                             getProcessAssocArraySize(new AstVarRef{flp, activep, VAccess::READ})};
         AstLoop* const finalLoopp = new AstLoop{flp};
-        AstIf* const finalBodypCondp
-            = new AstIf{flp, condp->cloneTreePure(false), new AstPExprClause{flp},
-                        new AstPExprClause{flp, false}};
         finalLoopp->addStmtsp(
             new AstLoopTest{flp, finalLoopp,
                             new AstNeq{flp, new AstVarRef{flp, activeCountp, VAccess::READ},
                                        new AstConst{flp, 0}}});
-        finalLoopp->addStmtsp(finalBodypCondp);
+        if (nodep->hiBoundp()) {
+            finalLoopp->addStmtsp(new AstPExprClause{flp, false});
+        } else {
+            finalLoopp->addStmtsp(new AstIf{flp, condp->cloneTreePure(false),
+                                            new AstPExprClause{flp},
+                                            new AstPExprClause{flp, false}});
+        }
         finalLoopp->addStmtsp(
             new AstAssign{flp, new AstVarRef{flp, activeCountp, VAccess::WRITE},
                           new AstSub{flp, new AstVarRef{flp, activeCountp, VAccess::READ},
@@ -1106,7 +1138,9 @@ private:
     void visit(AstStable* nodep) override {
         if (nodep->user1SetOnce()) return;
         iterateChildren(nodep);
-        checkSamplingFuncDType(nodep, nodep->exprp());
+        if (!VN_IS(nodep->exprp()->dtypep()->skipRefp(), UnpackArrayDType)) {
+            checkSamplingFuncDType(nodep, nodep->exprp());
+        }
         FileLine* const fl = nodep->fileline();
         AstNodeExpr* exprp = nodep->exprp()->unlinkFrBack();
         AstSenTree* sentreep = nodep->sentreep();
