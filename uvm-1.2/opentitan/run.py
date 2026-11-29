@@ -36,7 +36,32 @@ def run(command, cwd, env, log, timeout=None):
         raise SystemExit(result.returncode)
 
 
-def simulation_filelist(work, core, vroot, env, cflags=(), sec_cm_bind_tops=None):
+def guard_quoted_scopes(work, sources, selection):
+    if not selection:
+        return {}
+    # IEEE 1800 20.12 requires a hierarchical identifier for each assertion scope.
+    # Fail the nominal test if it tries to use a simulator-specific string operand.
+    pattern = re.compile(r'(?m)^([ \t]*)\$assert(?:off|on)\(\s*\d+\s*,\s*"[^"\n]+"\s*\);')
+    overlay = work.parent / "nominal-sources"
+    replacements = {}
+    sites = 0
+    for source in sources:
+        if not Path(source).match(selection["files"]):
+            continue
+        text, matches = pattern.subn(r'\1$fatal(1, "Quoted assertion scope reached in nominal smoke");',
+                                     (work / source).read_text())
+        if matches:
+            destination = overlay / source
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(text)
+            replacements[source] = f'"{destination}"'
+            sites += matches
+    if sites != selection["sites"]:
+        raise ValueError(f"Expected {selection['sites']} quoted assertion controls, found {sites}")
+    return replacements
+
+
+def simulation_filelist(work, core, vroot, env, cflags=(), sec_cm_bind_tops=None, quoted_scopes=None):
     filelist = work / (core.replace(":", "_") + ".scr")
     lines = filelist.read_text().splitlines()
     # The sec_cm core exports separate top-level bind modules. DVSim elaborates
@@ -49,7 +74,7 @@ def simulation_filelist(work, core, vroot, env, cflags=(), sec_cm_bind_tops=None
             raise ValueError(f"Missing sec_cm bind tops in {filelist}: {sorted(missing)}")
         lines = [line for line in lines if line not in wrappers or wrappers[line] in sec_cm_bind_tops]
     sources = [line for line in lines if line.endswith(".c") and (work / line).is_file()]
-    if not sources and sec_cm_bind_tops is None:
+    if not sources and sec_cm_bind_tops is None and not quoted_scopes:
         return filelist
 
     # FuseSoC's file-list backend mixes DPI C sources with SystemVerilog. Build the
@@ -65,6 +90,7 @@ def simulation_filelist(work, core, vroot, env, cflags=(), sec_cm_bind_tops=None
         run([*cc, "-std=c11", "-fPIC", f"-I{vroot / 'include/vltstd'}", *incdirs,
              *cflags, "-c", source, "-o", obj], work, env, obj.with_suffix(".log"))
         objects[source] = f'"{os.path.relpath(obj, work)}"'
+    objects.update(guard_quoted_scopes(work, lines, quoted_scopes))
     # Paths in -f files are relative to the simulation working directory.
     cooked = work / "verilator-dpi.scr"
     cooked.write_text("\n".join(objects.get(line, line) for line in lines) + "\n")
@@ -141,7 +167,8 @@ def main():
         except subprocess.CalledProcessError:
             parser.error(f"pkg-config could not find the DPI packages {', '.join(packages)}")
         link_args = ["-LDFLAGS", shlex.join(libraries)]
-    filelist = simulation_filelist(work, core, vroot, env, cflags, case.get("sec_cm_bind_tops"))
+    filelist = simulation_filelist(work, core, vroot, env, cflags, case.get("sec_cm_bind_tops"),
+                                  case.get("quoted_scopes"))
     model = out / "model"
     sequence_options = smoke_sequence_options(work, case)
     visibility = [HERE / "visibility.vlt", *(HERE / name for name in case.get("visibility", []))]

@@ -135,3 +135,20 @@ passed to an `output` open-array DPI formal (7.7).
 git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/kmac-bind-and-dpi.patch"
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" kmac_smoke
 ```
+
+The AES smoke uses the upstream unmasked configuration, the `aes_smoke_test`
+class and its `aes_stress_vseq` sequence. Its scoreboard compares messages
+with the OpenSSL DPI reference model. Install OpenSSL and pkg-config before
+running it. The DPI patch gives the caller-allocated dynamic byte array an
+`inout` formal as required by IEEE 1800-2023 7.7.
+
+The unmodified FuseSoC export includes error-test interfaces that pass quoted
+strings to assertion-control tasks. IEEE 1800-2023 20.12 requires hierarchical
+identifiers. For this nominal test the runner compiles copies with a fatal
+diagnostic at those statements. A pass requires the smoke to complete without
+executing any of them, with the design assertions and scoreboard enabled.
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/aes-dpi-open-array.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" aes_smoke
+```

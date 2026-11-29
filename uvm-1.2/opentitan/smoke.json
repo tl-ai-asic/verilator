@@ -6,6 +6,16 @@
   "tests": {
     "adc_ctrl_smoke": {"ip": "adc_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "aon_timer_csr_rw": {"ip": "aon_timer", "sequence": "aon_timer_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_rw"]},
+    "aes_smoke": {
+      "ip": "aes",
+      "test_class": "aes_smoke_test",
+      "sequence": "aes_stress_vseq",
+      "quoted_scopes": {"files": "lowrisc_dv_aes_err_injection_*/*.sv", "sites": 32},
+      "run_opts": ["+cdc_instrumentation_enabled=1", "+uvm_set_verbosity=uvm_test_top.env.scoreboard,_ALL_,UVM_MEDIUM,run"],
+      "dpi_packages": ["libcrypto"],
+      "sec_cm_bind_tops": ["sec_cm_prim_onehot_check_bind", "sec_cm_prim_sparse_fsm_flop_bind"],
+      "build_opts": ["+define+EN_MASKING=0", "+define+SBOX_IMPL=aes_pkg::SBoxImplCanright", "+define+EN_GCM=0"]
+    },
     "aon_timer_smoke": {"ip": "aon_timer", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
     "csrng_smoke": {
