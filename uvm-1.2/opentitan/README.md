@@ -12,3 +12,5 @@ python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" pattgen_smoke
 Run from the Verilator checkout. Use `--help` for the supported cases and seed, wall-time limit, build-directory, and parallel build options. The default output directory is `$OPENTITAN/build/verilator-uvm/<ip>`. It contains the FuseSoC file list, compiled model, and build and simulation logs.
 
 The upstream `cheriot_mem_sys_smoke_vseq` has an empty sequence body. Its pass checks that UVM starts, completes its phases, and exits cleanly. It provides no memory-transaction coverage.
+
+I3C inherits the CSR reset and read/write smoke tests from OpenTitan's common CSR configuration. These use the register model for checking and set `+en_scb=0` as specified by DVSim. The I3C testplan currently lists no sequences for its controller and target traffic smoke testpoints.

@@ -37,6 +37,7 @@
 #include "V3LanguageWords.h"
 #include "V3SharedTmps.h"
 #include "V3Stats.h"
+#include "V3UniqueNames.h"
 
 #include <string>
 #include <tuple>
@@ -485,6 +486,8 @@ class TaskVisitor final : public VNVisitor {
     AstNodeModule* m_modp = nullptr;  // Current module
     AstTopScope* const m_topScopep = v3Global.rootp()->topScopep();  // The AstTopScope
     AstScope* m_scopep = nullptr;  // Current scope
+    AstCFunc* m_callingFuncp = nullptr;  // Function owning automatic temporaries of inlined calls
+    V3UniqueNames m_localNames;  // Names of inlined locals in a C++ function
     AstNode* m_insStmtp = nullptr;  // Where to insert statement
     bool m_inSensesp = false;  // Are we under a senitem?
     // Variables created by createVarScope, shared by instances
@@ -528,6 +531,13 @@ class TaskVisitor final : public VNVisitor {
     // Create variable for 'invarp' of the call 'refp', named after the called task and 'suffix'
     AstVarScope* createVarScope(const AstNodeFTaskRef* refp, AstVar* invarp,
                                 const std::string& suffix) {
+        if (m_callingFuncp && VN_IS(refp, TaskRef) && invarp->lifetime().isAutomatic()) {
+            const string name = m_localNames.get("__Vcall_" + refp->taskp()->shortName() + suffix);
+            AstVarScope* const vscp = createFuncVar(m_callingFuncp, name, invarp);
+            vscp->varp()->propagateAttrFrom(invarp);
+            vscp->varp()->isInternal(true);
+            return vscp;
+        }
         // We could create under either the ref's scope or the ftask's scope.
         // It shouldn't matter, as they are only local variables.
         // We choose to do it under whichever called this function, which results
@@ -2002,6 +2012,8 @@ class TaskVisitor final : public VNVisitor {
     }
 
     void iterateIntoFTask(AstNodeFTask* nodep) {
+        VL_RESTORER(m_callingFuncp);
+        m_callingFuncp = nullptr;
         // Iterate into the FTask we are calling.  Note it may be under a different
         // scope then the caller, so we need to restore state.
         VL_RESTORER(m_scopep);
@@ -2053,6 +2065,11 @@ class TaskVisitor final : public VNVisitor {
         m_modp = nodep;
         iterateChildren(nodep);
         UASSERT_OBJ(!m_insStmtp, nodep, "Didn't finish out last statement");
+    }
+    void visit(AstCFunc* nodep) override {
+        VL_RESTORER(m_callingFuncp);
+        m_callingFuncp = nodep;
+        iterateChildren(nodep);
     }
     void visit(AstWith* nodep) override {
         if (nodep->user1SetOnce()) {
