@@ -31,6 +31,7 @@ VL_DEFINE_DEBUG_FUNCTIONS;
 #endif
 
 #include <algorithm>
+#include <cstring>
 #include <fcntl.h>
 
 size_t VName::s_minLength = 32;
@@ -403,20 +404,18 @@ string VString::aOrAn(const char* word) {
 }
 
 // MurmurHash64A
-uint64_t VString::hashMurmur(const string& str) VL_PURE {
-    const char* key = str.c_str();
+uint64_t VString::hashMurmur(const string& str, uint64_t seed) VL_PURE {
+    const char* datap = str.data();
     const size_t len = str.size();
-    constexpr uint64_t seed = 0;
     constexpr uint64_t m = 0xc6a4a7935bd1e995ULL;
     constexpr int r = 47;
 
     uint64_t h = seed ^ (len * m);
 
-    const uint64_t* datap = reinterpret_cast<const uint64_t*>(key);
-    const uint64_t* endp = datap + (len / 8);
-
-    while (datap != endp) {
-        uint64_t k = *datap++;
+    for (size_t i = 0; i < len / sizeof(uint64_t); ++i) {
+        uint64_t k;
+        std::memcpy(&k, datap, sizeof(k));
+        datap += sizeof(k);
 
         k *= m;
         k ^= k >> r;

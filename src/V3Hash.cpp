@@ -16,14 +16,16 @@
 
 #include "V3Hash.h"
 
+#include "V3String.h"
+
 #include <cstring>
-#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
 
 V3Hash::V3Hash(const std::string& val)
-    : m_value{static_cast<uint32_t>(std::hash<std::string>{}(val))} {}
+    // Keep generated names independent of the C++ library, preserving 64-bit libstdc++ names.
+    : m_value{static_cast<uint32_t>(VString::hashMurmur(val, 0xc70f6907U))} {}
 
 V3Hash::V3Hash(double val) {
     // By value, so +0.0 and -0.0, which compare equal, hash the same
