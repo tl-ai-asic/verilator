@@ -694,6 +694,7 @@ public:
 
         of.puts("\n### Switches...\n");
         of.puts("# C++ code coverage  0/1 (from --prof-c)\n");
+        if (v3Global.opt.hierChild()) of.putSet("VM_HIER_CHILD", "1");
         of.putSet("VM_PROFC", ((v3Global.opt.profC()) ? "1" : "0"));
         of.puts("# SystemC output mode?  0/1 (from --sc)\n");
         of.putSet("VM_SC", ((v3Global.opt.systemC()) ? "1" : "0"));

@@ -353,6 +353,7 @@ static void process() {
             // No more AstAlias after linkDotScope
             V3Scope::scopeAll(v3Global.rootp());
             V3LinkDot::linkDotScope(v3Global.rootp());
+            if (v3Global.hasScopedAssertCtl()) V3Assert::scopeControls(v3Global.rootp());
             V3Error::abortIfErrors();
 
             // Finish the run time model descriptors now they are scoped

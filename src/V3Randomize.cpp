@@ -207,7 +207,7 @@ static const AstClass* foreignStaticClassp(const AstClass* classp, const AstVar*
 }
 
 // Class of a class handle, or of an array/assoc/queue of class handles, else nullptr
-static const AstClass* handleClassp(const AstVar* varp) {
+static AstClass* handleClassp(const AstVar* varp) {
     const AstNodeDType* dtypep = varp->dtypep()->skipRefp();
     while (const AstNodeDType* const subp = dtypep->subDTypep()) dtypep = subp->skipRefp();
     const AstClassRefDType* const classRefp = VN_CAST(dtypep, ClassRefDType);
@@ -330,15 +330,7 @@ class RandomizeMarkVisitor final : public VNVisitor {
                 if (!varp) continue;
                 // If member is randomizable and of class type, mark its class
                 if (varp->rand().isRandomizable()) {
-                    const AstNodeDType* const varDtypep = varp->dtypep()->skipRefp();
-                    const AstClassRefDType* classRefp = VN_CAST(varDtypep, ClassRefDType);
-                    if (!classRefp) {
-                        const AstNodeDType* subDTypep = varDtypep->subDTypep();
-                        if (subDTypep) subDTypep = subDTypep->skipRefp();
-                        classRefp = VN_CAST(subDTypep, ClassRefDType);
-                    }
-                    if (classRefp) {
-                        AstClass* const rclassp = classRefp->classp();
+                    if (AstClass* const rclassp = handleClassp(varp)) {
                         if (!rclassp->user1()) {
                             rclassp->user1(IS_RANDOMIZED_GLOBAL);
                             markGlobalConstrainedVars(rclassp);

@@ -92,6 +92,7 @@ using namespace std::literals;  // "<std::string literal>"s; see SF.7 core guide
 class VerilatedContext;
 class VerilatedContextImp;
 class VerilatedContextImpData;
+class VerilatedSyms;
 class VerilatedCovContext;
 class VerilatedEvalMsgQueue;
 class VerilatedFst;
@@ -521,6 +522,8 @@ public:
 
 class VerilatedContext VL_NOT_FINAL {
     friend class VerilatedContextImp;
+    friend class VerilatedContextImpData;
+    friend class VerilatedSyms;
 
 private:
     // MEMBERS
@@ -546,10 +549,7 @@ protected:
     // Slow path variables
     mutable VerilatedMutex m_mutex;  // Mutex for most s_s/s_ns members
 
-    struct Serialized final {  // All these members serialized/deserialized
-        // No std::strings or pointers or will serialize badly!
-        // Fast path
-        uint64_t m_time = 0;  // Current $time (unscaled), 0=at zero, or legacy
+    struct AssertState final {
         // Enabled assertions, for each VerilatedAssertType we store 3-bits, one for each directive
         // type. Last bit guards internal directive types.
         std::atomic<uint32_t> m_assertOn{std::numeric_limits<uint32_t>::max()};
@@ -563,6 +563,20 @@ protected:
         // Enabled fail actions
         std::atomic<uint32_t> m_assertFailOn{std::numeric_limits<uint32_t>::max()};
         std::array<std::atomic<uint32_t>, ASSERT_CONTROL_SLOT_COUNT> m_assertKill{};
+        void copyFrom(const AssertState& other);
+        void apply(uint32_t controlType, uint32_t mask);
+        template <VerilatedAssertType_t T_Type, VerilatedAssertDirectiveType_t T_Directive>
+        uint32_t get(VerilatedAssertCtlQuery query) const VL_MT_SAFE;
+    };
+    const AssertState& assertScopeState(const VerilatedSyms* symsp,
+                                        unsigned slot) const VL_MT_SAFE;
+    void eraseAssertScopes(const VerilatedSyms* symsp) VL_MT_SAFE;
+
+    struct Serialized final {  // All these members serialized/deserialized
+        // No std::strings or pointers or will serialize badly!
+        // Fast path
+        uint64_t m_time = 0;  // Current $time (unscaled), 0=at zero, or legacy
+        AssertState m_assert;
         bool m_calcUnusedSigs = false;  // Waves file on, need all signals calculated
         bool m_fatalOnError = true;  // Fatal on $stop/non-fatal error
         bool m_fatalOnVpiError = true;  // Fatal on vpi error/unsupported
@@ -862,9 +876,21 @@ public:
     bool stopRequestReserve(bool maybe) VL_MT_SAFE;
     void stopRequestRelease() VL_MT_SAFE;
 
+    /// Apply a hierarchical control to the selected assertion scopes.
+    void assertCtlScopes(const VerilatedSyms* symsp, uint32_t controlType,
+                         VerilatedAssertType_t types, VerilatedAssertDirectiveType_t directives,
+                         uint32_t levels,
+                         std::initializer_list<std::pair<unsigned, unsigned>> scopes) VL_MT_SAFE;
     // Internal: assertCtlGet() for generated code, with constant type and directive
     template <VerilatedAssertType_t T_Type, VerilatedAssertDirectiveType_t T_Directive>
-    VL_ATTR_ALWINLINE uint32_t assertCtlGet(VerilatedAssertCtlQuery query) const VL_MT_SAFE;
+    VL_ATTR_ALWINLINE uint32_t assertCtlGet(VerilatedAssertCtlQuery query) const VL_MT_SAFE {
+        return m_s.m_assert.get<T_Type, T_Directive>(query);
+    }
+    template <VerilatedAssertType_t T_Type, VerilatedAssertDirectiveType_t T_Directive>
+    uint32_t assertCtlGet(VerilatedAssertCtlQuery query, const VerilatedSyms* symsp,
+                          unsigned slot) const VL_MT_SAFE {
+        return assertScopeState(symsp, slot).get<T_Type, T_Directive>(query);
+    }
 
     // Internal: access to implementation class
     VerilatedContextImp* impp() VL_MT_SAFE { return reinterpret_cast<VerilatedContextImp*>(this); }
@@ -1437,23 +1463,22 @@ VerilatedContext::assertOnMask(VerilatedAssertType_t types,
     return mask;
 }
 template <VerilatedAssertType_t T_Type, VerilatedAssertDirectiveType_t T_Directive>
-uint32_t VerilatedContext::assertCtlGet(VerilatedAssertCtlQuery query) const VL_MT_SAFE {
+uint32_t VerilatedContext::AssertState::get(VerilatedAssertCtlQuery query) const VL_MT_SAFE {
     // A constexpr local forces compile-time evaluation of the mask, which a plain
     // assertOnMask() call does not get from GCC at -Os
     constexpr uint32_t mask = assertOnMask(T_Type, T_Directive);
     if (!mask) return 0;
     // Explicit load(): G++ -Os inlines it but not the implicit conversion.
     switch (query) {  // LCOV_EXCL_BR_LINE
-    case VerilatedAssertCtlQuery::ASSERT_CTL_ON: return (m_s.m_assertOn.load() & mask) != 0;
+    case VerilatedAssertCtlQuery::ASSERT_CTL_ON: return (m_assertOn.load() & mask) != 0;
     case VerilatedAssertCtlQuery::ASSERT_CTL_KILL:
         assert(mask && (mask & (mask - 1)) == 0);
-        return m_s.m_assertKill[VL_CLOG2_I(mask)].load();
+        return m_assertKill[VL_CLOG2_I(mask)].load();
     case VerilatedAssertCtlQuery::ASSERT_CTL_PASS_ON_VACUOUS:
-        return (m_s.m_assertPassOnVacuous.load() & mask) != 0;
+        return (m_assertPassOnVacuous.load() & mask) != 0;
     case VerilatedAssertCtlQuery::ASSERT_CTL_PASS_ON_NONVACUOUS:
-        return (m_s.m_assertPassOnNonvacuous.load() & mask) != 0;
-    case VerilatedAssertCtlQuery::ASSERT_CTL_FAIL_ON:
-        return (m_s.m_assertFailOn.load() & mask) != 0;
+        return (m_assertPassOnNonvacuous.load() & mask) != 0;
+    case VerilatedAssertCtlQuery::ASSERT_CTL_FAIL_ON: return (m_assertFailOn.load() & mask) != 0;
     default:  // LCOV_EXCL_START
         VL_FATAL_MT("", 0, "", "Internal: Bad assertCtlGet query");
         VL_UNREACHABLE;

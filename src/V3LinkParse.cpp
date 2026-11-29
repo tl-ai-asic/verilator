@@ -278,6 +278,15 @@ class LinkParseVisitor final : public VNVisitor {
         return addsp;
     }
 
+    static AstVar* newAssertScopeMarker(FileLine* fl) {
+        AstVar* const varp
+            = new AstVar{fl, VVarType::VAR, AstAssertCtl::scopeMarker(), VFlagChildDType{},
+                         new AstBasicDType{fl, VBasicDTypeKwd::BIT}};
+        varp->noSubst(true);
+        varp->lifetime(VLifetime::STATIC_EXPLICIT);
+        return varp;
+    }
+
     // VISITORS
     void visit(AstNodeFTask* nodep) override {
         if (nodep->user1SetOnce()) return;  // Process only once.
@@ -898,6 +907,9 @@ class LinkParseVisitor final : public VNVisitor {
     }
     void visit(AstNodeModule* nodep) override {
         ++m_statModules;
+        if (v3Global.hasScopedAssertCtl() && (VN_IS(nodep, Module) || VN_IS(nodep, Iface))) {
+            nodep->addStmtsp(newAssertScopeMarker(nodep->fileline()));
+        }
         if (VN_IS(nodep, Class) && VN_CAST(nodep, Class)->isInterfaceClass()
             && VN_IS(m_modp, Class) && VN_CAST(m_modp, Class)->isInterfaceClass()) {
             nodep->v3error("Interface class shall not be nested within another interface class."
@@ -1064,6 +1076,10 @@ class LinkParseVisitor final : public VNVisitor {
         iterateChildren(nodep);
     }
     void visit(AstNodeBlock* nodep) override {
+        if (v3Global.hasScopedAssertCtl() && !nodep->unnamed() && !m_ftaskp
+            && (VN_IS(m_modp, Module) || VN_IS(m_modp, Iface))) {
+            nodep->addDeclsp(newAssertScopeMarker(nodep->fileline()));
+        }
         VL_RESTORER(m_blockAddAutomaticStmtp);
         m_blockAddAutomaticStmtp = nullptr;
         VL_RESTORER(m_blockAddStaticStmtp);

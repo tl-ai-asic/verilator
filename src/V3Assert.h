@@ -27,8 +27,10 @@
 class V3AssertCommon final {
 public:
     static void collectDefaultDisable(AstNetlist* nodep) VL_MT_DISABLED;
-    static string assertCtlGetCall(const char* query, VAssertType type,
-                                   VAssertDirectiveType directiveType) VL_MT_DISABLED;
+    static string& controlScope();
+    static string controlScopeOf(AstNode* nodep);
+    static AstNodeExpr* assertCtlGet(FileLine* fl, const char* query, VAssertType type,
+                                     VAssertDirectiveType directiveType, int width = 1);
     // Check an SVA value is within the implementation limit, else report it on nodep
     static bool checkSvaValueLimit(AstNode* nodep, const AstConst* constp,
                                    const char* what) VL_MT_DISABLED;
@@ -42,6 +44,7 @@ public:
 
 class V3Assert final {
 public:
+    static void scopeControls(AstNetlist* nodep);
     static void assertAll(AstNetlist* nodep) VL_MT_DISABLED;
 };
 

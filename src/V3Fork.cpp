@@ -391,7 +391,11 @@ class DynScopeVisitor final : public VNVisitor {
             ++m_forkDepth;
             // A following 'disable fork' kills the children before the enclosing process
             // continues, so they cannot outlive the task
-            if (!VN_IS(nodep->nextp(), DisableFork)) ++m_survivingForkDepth;
+            const AstNode* nextp = nodep->nextp();
+            while (const AstDelay* const delayp = VN_CAST(nextp, Delay)) {
+                nextp = delayp->stmtsp() ? delayp->stmtsp() : delayp->nextp();
+            }
+            if (!VN_IS(nextp, DisableFork)) ++m_survivingForkDepth;
         }
 
         const bool oldAfterTimingControl = m_afterTimingControl;

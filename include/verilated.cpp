@@ -3242,59 +3242,108 @@ VerilatedContext::Serialized::Serialized() {
     m_timeprecision = picosecond;  // Initial value until overridden by _Vconfigure
 }
 
-bool VerilatedContext::assertOn() const VL_MT_SAFE { return m_s.m_assertOn; }
+bool VerilatedContext::assertOn() const VL_MT_SAFE { return m_s.m_assert.m_assertOn; }
 void VerilatedContext::assertOn(bool flag) VL_MT_SAFE {
     if (m_ns.m_assertCtlsLocked) return;
-    // Set all assert and directive types when true, clear otherwise.
-    m_s.m_assertOn = VL_MASK_I(ASSERT_ON_WIDTH) * flag;
+    const VerilatedLockGuard lock{m_impdatap->m_assertMutex};
+    const uint32_t bits = VL_MASK_I(ASSERT_ON_WIDTH) * flag;
+    m_s.m_assert.m_assertOn = bits;
+    for (auto& model : m_impdatap->m_assertScopes) {
+        for (auto& entry : model.second) entry.second.m_assertOn = bits;
+    }
+}
+void VerilatedContext::AssertState::copyFrom(const AssertState& other) {
+    m_assertOn = other.m_assertOn.load();
+    m_assertLock = other.m_assertLock.load();
+    m_assertPassOnVacuous = other.m_assertPassOnVacuous.load();
+    m_assertPassOnNonvacuous = other.m_assertPassOnNonvacuous.load();
+    m_assertFailOn = other.m_assertFailOn.load();
+    for (size_t i = 0; i < m_assertKill.size(); ++i)
+        m_assertKill[i] = other.m_assertKill[i].load();
 }
 void VerilatedContext::assertCtl(uint32_t controlType, VerilatedAssertType_t types,
                                  VerilatedAssertDirectiveType_t directives) VL_MT_SAFE {
-    // IEEE 1800-2023 Table 20-5 control_type. Lock freezes the On/Off state of the
-    // selected bits until Unlock; On/Off/Kill leave locked bits unchanged.
-    // +verilator+assert+lock freezes everything, including Lock/Unlock itself.
     if (m_ns.m_assertCtlsLocked) return;
+    const VerilatedLockGuard lock{m_impdatap->m_assertMutex};
     const uint32_t mask = assertOnMask(types, directives);
-    const uint32_t lockedMask = mask & ~m_s.m_assertLock;
+    m_s.m_assert.apply(controlType, mask);
+    for (auto& model : m_impdatap->m_assertScopes) {
+        for (auto& entry : model.second) entry.second.apply(controlType, mask);
+    }
+}
+void VerilatedContext::assertCtlScopes(
+    const VerilatedSyms* symsp, uint32_t controlType, VerilatedAssertType_t types,
+    VerilatedAssertDirectiveType_t directives, uint32_t levels,
+    std::initializer_list<std::pair<unsigned, unsigned>> scopes) VL_MT_SAFE {
+    if (m_ns.m_assertCtlsLocked) return;
+    const VerilatedLockGuard lock{m_impdatap->m_assertMutex};
+    auto& states = m_impdatap->m_assertScopes[symsp];
+    for (const auto& target : scopes) {
+        if (levels && levels < target.second) continue;
+        auto it = states.lower_bound(target.first);
+        if (it == states.end() || it->first != target.first) {
+            it = states.emplace_hint(it, std::piecewise_construct,
+                                     std::forward_as_tuple(target.first), std::tuple<>{});
+            it->second.copyFrom(m_s.m_assert);
+        }
+        it->second.apply(controlType, assertOnMask(types, directives));
+    }
+}
+const VerilatedContext::AssertState&
+VerilatedContext::assertScopeState(const VerilatedSyms* symsp, unsigned slot) const VL_MT_SAFE {
+    const VerilatedLockGuard lock{m_impdatap->m_assertMutex};
+    const auto model = m_impdatap->m_assertScopes.find(symsp);
+    if (model != m_impdatap->m_assertScopes.end()) {
+        const auto it = model->second.find(slot);
+        if (it != model->second.end()) return it->second;
+    }
+    return m_s.m_assert;
+}
+void VerilatedContext::eraseAssertScopes(const VerilatedSyms* symsp) VL_MT_SAFE {
+    const VerilatedLockGuard lock{m_impdatap->m_assertMutex};
+    m_impdatap->m_assertScopes.erase(symsp);
+}
+void VerilatedContext::AssertState::apply(uint32_t controlType, uint32_t mask) {
+    const uint32_t lockedMask = mask & ~m_assertLock;
     switch (controlType) {
     case 1:  // Lock
-        m_s.m_assertLock |= mask;
+        m_assertLock |= mask;
         break;
     case 2:  // Unlock
-        m_s.m_assertLock &= ~mask;
+        m_assertLock &= ~mask;
         break;
     case 3:  // On
-        m_s.m_assertOn |= lockedMask;
+        m_assertOn |= lockedMask;
         break;
     case 4:  // Off
-        m_s.m_assertOn &= ~lockedMask;
+        m_assertOn &= ~lockedMask;
         break;
     case 5: {  // Kill
-        m_s.m_assertOn &= ~lockedMask;
+        m_assertOn &= ~lockedMask;
         for (int slot = 0; slot < static_cast<int>(ASSERT_CONTROL_SLOT_COUNT); ++slot) {
-            if (VL_BITISSET_I(lockedMask, slot)) { m_s.m_assertKill[slot]++; }
+            if (VL_BITISSET_I(lockedMask, slot)) { m_assertKill[slot]++; }
         }
         break;
     }
     case 6:  // PassOn
-        m_s.m_assertPassOnVacuous |= lockedMask;
-        m_s.m_assertPassOnNonvacuous |= lockedMask;
+        m_assertPassOnVacuous |= lockedMask;
+        m_assertPassOnNonvacuous |= lockedMask;
         break;
     case 7:  // PassOff
-        m_s.m_assertPassOnVacuous &= ~lockedMask;
-        m_s.m_assertPassOnNonvacuous &= ~lockedMask;
+        m_assertPassOnVacuous &= ~lockedMask;
+        m_assertPassOnNonvacuous &= ~lockedMask;
         break;
     case 8:  // FailOn
-        m_s.m_assertFailOn |= lockedMask;
+        m_assertFailOn |= lockedMask;
         break;
     case 9:  // FailOff
-        m_s.m_assertFailOn &= ~lockedMask;
+        m_assertFailOn &= ~lockedMask;
         break;
     case 10:  // NonvacuousOn
-        m_s.m_assertPassOnNonvacuous |= lockedMask;
+        m_assertPassOnNonvacuous |= lockedMask;
         break;
     case 11:  // VacuousOff
-        m_s.m_assertPassOnVacuous &= ~lockedMask;
+        m_assertPassOnVacuous &= ~lockedMask;
         break;
     default:
         VL_WARN_MT("", 0, "",
@@ -3750,8 +3799,8 @@ void VerilatedContextImp::commandArgVl(const std::string& arg) {
             logFilename(str);
             logOutputToFile(false /* append */);
         } else if (arg == "+verilator+noassert") {
-            // Set directly on to avoid conflicts with +verilator+assert+lock
-            m_s.m_assertOn = 0;
+            // Set directly to avoid conflicts with +verilator+assert+lock
+            m_s.m_assert.m_assertOn = 0;
         } else if (commandArgVlUint64(arg, "+verilator+prof+exec+start+", u64)) {
             profExecStart(u64);
         } else if (commandArgVlUint64(arg, "+verilator+prof+exec+window+", u64, 1)) {
@@ -4001,6 +4050,7 @@ VerilatedSyms::VerilatedSyms(VerilatedContext* contextp)
 
 VerilatedSyms::~VerilatedSyms() {
     VerilatedContext::checkMagic(_vm_contextp__);
+    _vm_contextp__->eraseAssertScopes(this);
     delete __Vm_evalMsgQp;
 }
 

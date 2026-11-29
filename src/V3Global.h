@@ -101,6 +101,7 @@ class V3Global final {
     bool m_needTraceDumper = false;  // Need __Vm_dumperp in symbols
     bool m_dpi = false;  // Need __Dpi include files
     bool m_fourstateResolved = false;  // No four-state types should be present in AST
+    bool m_hasScopedAssertCtl = false;  // Hierarchical assertion control targets
     bool m_hasEvents = false;  // Design uses SystemVerilog named events
     bool m_hasClasses = false;  // Design uses SystemVerilog classes
     bool m_hasSampled = false;  // Design uses SAMPLED expresions
@@ -182,6 +183,8 @@ public:
     void fourstateResolved(bool flag) { m_fourstateResolved = flag; }
     bool assignsEvents() const { return m_assignsEvents; }
     void setAssignsEvents() { m_assignsEvents = true; }
+    bool hasScopedAssertCtl() const { return m_hasScopedAssertCtl; }
+    void setHasScopedAssertCtl() { m_hasScopedAssertCtl = true; }
     bool hasEvents() const { return m_hasEvents; }
     void setHasEvents() { m_hasEvents = true; }
     bool hasClasses() const { return m_hasClasses; }

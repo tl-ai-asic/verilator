@@ -1412,6 +1412,26 @@ class TristateVisitor final : public TristateBaseVisitor {
     }
 
     void addToAssignmentList(AstAssignW* nodep) {
+        // Resolve a constant net slice as a whole-net driver, disconnected on its other bits.
+        AstSel* const selp = VN_CAST(nodep->lhsp(), Sel);
+        if (nodep->strengthSpecp() && selp && VN_IS(selp->fromp(), VarRef)
+            && VN_IS(selp->lsbp(), Const)) {
+            const int lo = selp->lsbConst();
+            const int hi = selp->fromp()->width() - selp->width() - lo;
+            if (lo >= 0 && hi >= 0) {
+                FileLine* const fl = nodep->fileline();
+                const auto highZ = [nodep](int width) {
+                    V3Number num{nodep, width};
+                    return new AstConst{nodep->fileline(), num.setAllBitsZ()};
+                };
+                AstNodeExpr* rhsp = nodep->rhsp()->unlinkFrBack();
+                if (lo) rhsp = new AstConcat{fl, rhsp, highZ(lo)};
+                if (hi) rhsp = new AstConcat{fl, highZ(hi), rhsp};
+                nodep->rhsp(rhsp);
+                selp->replaceWith(selp->fromp()->unlinkFrBack());
+                VL_DO_DANGLING(pushDeletep(selp), selp);
+            }
+        }
         if (AstVarRef* const varRefp = VN_CAST(nodep->lhsp(), VarRef)) {
             if (varRefp->varp()->isNet()) {
                 m_assigns[varRefp->varp()].push_back(nodep);

@@ -99,12 +99,37 @@ void V3AssertCommon::collectDefaultDisable(AstNetlist* nodep) {
     { DefaultDisablePropagateVisitor{nodep}; }
 }
 
-string V3AssertCommon::assertCtlGetCall(const char* query, VAssertType type,
-                                        VAssertDirectiveType directiveType) {
-    // Template arguments let the runtime build the type/directive mask at C++ compile time.
-    // Parenthesized, so the template comma cannot split an argument of an emitted macro.
-    return "(vlSymsp->_vm_contextp__->assertCtlGet<"s + std::to_string(type) + ", "s
-           + std::to_string(directiveType) + ">(VerilatedAssertCtlQuery::"s + query + "))"s;
+string& V3AssertCommon::controlScope() {
+    static string scope;
+    return scope;
+}
+
+string V3AssertCommon::controlScopeOf(AstNode* nodep) {
+    string path;
+    if (v3Global.hasScopedAssertCtl()) {
+        for (AstNode* p = nodep->aboveLoopp(); p && !VN_IS(p, NodeModule); p = p->aboveLoopp()) {
+            if ((VN_IS(p, NodeBlock) || VN_IS(p, NodeFTask) || VN_IS(p, GenBlock))
+                && !p->name().empty())
+                path = "__DOT__" + p->name() + path;
+        }
+    }
+    return path;
+}
+
+AstNodeExpr* V3AssertCommon::assertCtlGet(FileLine* fl, const char* query, VAssertType type,
+                                          VAssertDirectiveType directiveType, int width) {
+    AstCExpr* const callp
+        = new AstCExpr{fl, AstCExpr::Pure{},
+                       "(vlSymsp->_vm_contextp__->assertCtlGet<"s + std::to_string(type) + ", "
+                           + std::to_string(directiveType) + ">(VerilatedAssertCtlQuery::" + query,
+                       width};
+    if (v3Global.hasScopedAssertCtl()) {
+        AstScopeName* const scopep = new AstScopeName{fl, false, true};
+        scopep->scopeEntr(controlScope());
+        callp->add(scopep);
+    }
+    callp->add("))");
+    return callp;
 }
 
 bool V3AssertCommon::checkSvaValueLimit(AstNode* nodep, const AstConst* constp, const char* what) {
@@ -431,9 +456,7 @@ class AssertVisitor final : public VNVisitor {
         case VAssertDirectiveType::COVER:
         case VAssertDirectiveType::ASSUME: {
             if (v3Global.opt.assertOn()) {
-                return new AstCExpr{
-                    fl, AstCExpr::Pure{},
-                    V3AssertCommon::assertCtlGetCall("ASSERT_CTL_ON", type, directiveType), 1};
+                return V3AssertCommon::assertCtlGet(fl, "ASSERT_CTL_ON", type, directiveType);
             }
             return new AstConst{fl, AstConst::BitFalse{}};
         }
@@ -460,17 +483,13 @@ class AssertVisitor final : public VNVisitor {
                                          VAssertDirectiveType directiveType, bool vacuous) {
         if (!isControlled(directiveType)) return new AstConst{fl, AstConst::BitTrue{}};
         if (!v3Global.opt.assertOn()) return new AstConst{fl, AstConst::BitFalse{}};
-        return new AstCExpr{
-            fl, AstCExpr::Pure{},
-            V3AssertCommon::assertCtlGetCall(assertPassOnQuery(vacuous), type, directiveType), 1};
+        return V3AssertCommon::assertCtlGet(fl, assertPassOnQuery(vacuous), type, directiveType);
     }
     static AstNodeExpr* assertFailOnCond(FileLine* fl, VAssertType type,
                                          VAssertDirectiveType directiveType) {
         if (!isControlled(directiveType)) return new AstConst{fl, AstConst::BitTrue{}};
         if (!v3Global.opt.assertOn()) return new AstConst{fl, AstConst::BitFalse{}};
-        return new AstCExpr{
-            fl, AstCExpr::Pure{},
-            V3AssertCommon::assertCtlGetCall("ASSERT_CTL_FAIL_ON", type, directiveType), 1};
+        return V3AssertCommon::assertCtlGet(fl, "ASSERT_CTL_FAIL_ON", type, directiveType);
     }
     string assertDisplayMessage(const AstNode* nodep, const string& prefix, const string& message,
                                 VDisplayType severity) {
@@ -898,6 +917,9 @@ class AssertVisitor final : public VNVisitor {
     }
 
     void visitAssertionIterate(AstNodeCoverOrAssert* nodep, AstNodeStmt* failsp) {
+        string& scope = V3AssertCommon::controlScope();
+        VL_RESTORER_COPY(scope);
+        scope = V3AssertCommon::controlScopeOf(nodep);
         FileLine* const flp = nodep->fileline();
         const bool obsDeferred = nodep->userType() == VAssertType::OBSERVED_DEFERRED_IMMEDIATE;
         if (obsDeferred && (!v3Global.opt.timing().isSetTrue() || m_ftaskp || m_inSpawnedFork)) {
@@ -1690,6 +1712,7 @@ class AssertVisitor final : public VNVisitor {
         }
 
         FileLine* const fl = nodep->fileline();
+        if (nodep->scopeArgsp()) return;  // Targets acquire their instance in V3Scope
         UINFO(9, "Generating assertctl for a module: " << m_modp);
         AstCStmt* const newp = new AstCStmt{fl};
         newp->add("vlSymsp->_vm_contextp__->assertCtl(");
@@ -1828,6 +1851,87 @@ public:
 
 //######################################################################
 // Top Assert class
+
+void V3Assert::scopeControls(AstNetlist* rootp) {
+    // A hierarchical target is a reference to a marker in that instance. Resolve it after
+    // linking so generate indices and repeated module/interface instances are distinct.
+    const auto scopePath = [](const AstScope* scopep) {
+        const string path = AstNode::prettyName(scopep->name());
+        return path.compare(0, 4, "TOP.") == 0 ? path.substr(4) : path;
+    };
+    std::set<string> instancePaths;
+    rootp->foreach([&](AstScope* scopep) { instancePaths.insert(scopePath(scopep)); });
+    std::map<string, std::vector<AstScopeName*>> reads;
+    rootp->foreach([&](AstScopeName* scopep) {
+        if (scopep->assertCtl()) reads[scopep->scopePrettyDpiName()].push_back(scopep);
+    });
+    std::map<string, unsigned> slots;
+    std::vector<AstAssertCtl*> controls;
+    rootp->foreach([&](AstAssertCtl* ctlp) { controls.push_back(ctlp); });
+    for (AstAssertCtl* const ctlp : controls) {
+        AstNodeExpr* const levelp = ctlp->scopeArgsp();
+        UASSERT_OBJ(levelp, ctlp, "Unlowered global assertion control");
+        std::map<string, unsigned> matches;
+        for (AstNodeExpr* itemp = VN_AS(levelp->nextp(), NodeExpr); itemp;
+             itemp = VN_AS(itemp->nextp(), NodeExpr)) {
+            const AstVarRef* const refp = VN_CAST(itemp, VarRef);
+            if (!refp || !refp->varScopep()) {
+                itemp->v3error("Assertion control target must be a static scope or named "
+                               "assertion (IEEE 1800-2023 20.11)");
+                continue;
+            }
+            string target = scopePath(refp->varScopep()->scopep());
+            const string suffix = AstNode::prettyName(refp->varp()->name());
+            const size_t dot = suffix.rfind('.');
+            if (dot != string::npos) target += "." + suffix.substr(0, dot);
+            for (const auto& entry : reads) {
+                const string& path = entry.first;
+                if (path != target && path.compare(0, target.size() + 1, target + ".") != 0)
+                    continue;
+                unsigned depth = 1;
+                for (size_t pos = target.size(); pos < path.size();) {
+                    pos = path.find('.', pos + 1);
+                    if (instancePaths.count(path.substr(0, pos))) ++depth;
+                }
+                auto inserted = matches.emplace(path, depth);
+                if (!inserted.second)
+                    inserted.first->second = std::min(inserted.first->second, depth);
+            }
+        }
+        FileLine* const fl = ctlp->fileline();
+        if (!matches.empty()) {
+            // Evaluate all task arguments once, including when several assertion scopes match.
+            AstCStmt* const callp = new AstCStmt{fl};
+            callp->add("vlSymsp->_vm_contextp__->assertCtlScopes(vlSymsp, ");
+            callp->add(ctlp->controlTypep()->unlinkFrBack());
+            callp->add(", ");
+            if (ctlp->assertTypesp())
+                callp->add(ctlp->assertTypesp()->unlinkFrBack());
+            else
+                callp->add(std::to_string(ctlp->assertTypes()));
+            callp->add(", " + std::to_string(ctlp->directiveTypes()) + ", ");
+            callp->add(levelp->unlinkFrBack());
+            callp->add(", {");
+            for (const auto& match : matches) {
+                const unsigned slot = slots.emplace(match.first, slots.size()).first->second;
+                callp->add("{" + std::to_string(slot) + ", " + std::to_string(match.second)
+                           + "},");
+            }
+            callp->add("});\n");
+            ctlp->addHereThisAsNext(callp);
+        }
+        ctlp->unlinkFrBack()->deleteTree();
+    }
+    for (const auto& entry : reads) {
+        const auto it = slots.find(entry.first);
+        for (AstScopeName* const scopep : entry.second) {
+            const string args
+                = it == slots.end() ? "" : ", vlSymsp, " + std::to_string(it->second);
+            scopep->replaceWith(new AstText{scopep->fileline(), args});
+            scopep->deleteTree();
+        }
+    }
+}
 
 void V3Assert::assertAll(AstNetlist* nodep) {
     UINFO(2, __FUNCTION__ << ":");

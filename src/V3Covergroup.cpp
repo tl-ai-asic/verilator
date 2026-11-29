@@ -338,6 +338,7 @@ class FunctionalCoverageVisitor final : public VNVisitor {
     // Prefixes of the constructor temporaries of constructed bins, as coverpoint and bin names
     // alone may repeat: coverpoint 'a_' bins 'b', and coverpoint 'a' bins '_b'
     V3UniqueNames m_sizedNames{"__Vsized"};
+    std::set<const AstCoverBin*> m_argumentBins;  // Value lists using constructor inputs
     // Names of the transition sequence states, as a bin may hold several sequences
     V3UniqueNames m_seqposNames{"__Vseqpos"};
     VDouble0 m_statTransitionTables;  // Statistic tracking
@@ -679,8 +680,8 @@ class FunctionalCoverageVisitor final : public VNVisitor {
 
     // True for bins whose values the covergroup constructor computes: a sized array, or bins of
     // the values a 'with' filter keeps
-    static bool isConstructedBins(const AstCoverBin* binp) {
-        return isSizedArray(binp) || binWith(binp);
+    bool isConstructedBins(const AstCoverBin* binp) const {
+        return isSizedArray(binp) || binWith(binp) || m_argumentBins.count(binp);
     }
 
     // The range list of a bin's values, or of the candidates of its 'with' filter; null for all
@@ -1099,7 +1100,7 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         return false;
     }
 
-    static bool coverpointHasConstructedBins(const AstCoverpoint* coverpointp) {
+    bool coverpointHasConstructedBins(const AstCoverpoint* coverpointp) const {
         for (const AstNode* const nodep : coverpointp->binspList()) {
             if (isConstructedBins(VN_AS(nodep, CoverBin))) return true;
         }
@@ -1968,10 +1969,12 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         FileLine* const fl = binp->fileline();
         const string prefix
             = m_sizedNames.get(sanitizeGeneratedName(coverpointp->name() + "__" + binp->name()));
-        // The count, and whether it is positive; one of a filter's scalar bin, or bin per value
-        const std::pair<AstNodeExpr*, AstNodeExpr*> count
-            = binp->arraySizep() ? newCountArgs(fl, prefix + "_count", binp->arraySizep())
-                                 : newCountArgs(fl, 1);
+        // Evaluate the explicit bin count before the range expressions.
+        std::pair<AstNodeExpr*, AstNodeExpr*> count;
+        if (binp->arraySizep())
+            count = newCountArgs(fl, prefix + "_count", binp->arraySizep());
+        else if (binWith(binp))
+            count = newCountArgs(fl, 1);
         AstCoverWith* const withp = binWith(binp);
         if (withp && !binRangesp(binp)) {  // The coverpoint's name: all of its values
             for (const std::pair<V3Number, V3Number>& run : coverpointValues(binp, exprp)) {
@@ -1994,8 +1997,16 @@ class FunctionalCoverageVisitor final : public VNVisitor {
             generateSizedElement(cpVarp, binp, rangep, exprp, prefix + "_" + cvtToStr(element++));
         }
         if (withp) generateWithFilter(binp, withp, cpVarp, exprp, prefix);
-        std::vector<AstNodeExpr*> args{ctext(fl, binp->binsType().binSetEnum()), count.first,
-                                       count.second};
+        std::vector<AstNodeExpr*> args{ctext(fl, binp->binsType().binSetEnum())};
+        VCMethod finish = VCMethod::COVERGROUP_SIZED_FINISH;
+        if (count.first) {
+            args.push_back(count.first);
+            args.push_back(count.second);
+            if (withp) finish = VCMethod::COVERGROUP_WITH_FINISH;
+        } else {
+            args.push_back(cnum(fl, binp->isArray()));
+            finish = VCMethod::COVERGROUP_RANGE_FINISH;
+        }
         // A filter's bins have the limit it began with
         if (!withp) args.push_back(cnum(fl, v3Global.opt.coverageMaxBins()));
         const bool prot = v3Global.opt.protectIds();
@@ -2003,11 +2014,7 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         args.push_back(ctext(fl, quoted(VIdProtect::protectIf(fl->filename(), prot))));
         args.push_back(cnum(fl, static_cast<uint32_t>(fl->lineno())));
         args.push_back(cnum(fl, static_cast<uint32_t>(fl->firstColumn())));
-        m_constructorp->addStmtsp(
-            itemCall(fl, cpVarp,
-                     withp ? VCMethod::COVERGROUP_WITH_FINISH : VCMethod::COVERGROUP_SIZED_FINISH,
-                     args)
-                ->makeStmt());
+        m_constructorp->addStmtsp(itemCall(fl, cpVarp, finish, args)->makeStmt());
     }
 
     // Emit the constructor code evaluating the 'with' filter of 'binp' for each of its candidate
@@ -4576,7 +4583,30 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         UASSERT_OBJ(rewrittenBindings == expectedBindings, m_constructorp,
                     "Covergroup reference argument missing binding");
         FormalRefVisitor visitor{replacements};
-        for (AstCoverpoint* const cpp : m_coverpoints) visitor.scan(cpp);
+        std::set<const AstVar*> inputMembers;
+        for (const auto& pair : replacements) {
+            if (pair.first->isInput()) inputMembers.insert(pair.second);
+        }
+        m_argumentBins.clear();
+        for (AstCoverpoint* const cpp : m_coverpoints) {
+            visitor.scan(cpp);
+            if (!cpp->exprp()->dtypep()->skipRefp()->isIntegralOrPacked()) continue;
+            for (AstNode* const nodep : cpp->binspList()) {
+                const AstCoverBin* const binp = VN_AS(nodep, CoverBin);
+                if (isSizedArray(binp) || binWith(binp) || binp->isSetExpr()) continue;
+                bool input = false;
+                bool other = false;
+                for (AstNode* const rangep : VNList<AstNode>{binp->rangesp()}) {
+                    rangep->foreach([&](const AstVarRef* refp) {
+                        if (inputMembers.count(refp->varp()))
+                            input = true;
+                        else
+                            other = true;
+                    });
+                }
+                if (input && !other) m_argumentBins.insert(binp);
+            }
+        }
         for (AstCoverCross* const crossp : m_coverCrosses) visitor.scan(crossp);
     }
 

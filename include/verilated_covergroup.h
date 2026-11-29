@@ -208,6 +208,9 @@ public:
     /// bins, in declaration order.
     void sizedRange(QData lo, QData hi);
     void sizedRangeW(WDataInP lop, WDataInP hip);
+    /// Construct a scalar bin or one bin per distinct value from the current range list.
+    void rangeFinish(VlCovBinKind kind, bool array, uint32_t limit, const char* name,
+                     const char* file, int line, int col);
     /// Distribute the values sizedRange() added over the bins of the sized array 'name[count]'
     /// (IEEE 1800-2023 19.5.1).  'positive' is false for a count below one, which is invalid.
     /// At most 'limit' bins may hold values.  Needs valueType(); bins append after those of

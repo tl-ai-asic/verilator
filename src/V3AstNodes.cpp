@@ -625,9 +625,7 @@ AstAssertCtl::AstAssertCtl(FileLine* fl, VAssertCtlType ctlType, uint32_t assert
     this->controlTypep(new AstConst{fl, ctlType});
     this->assertTypesp(new AstConst{fl, assertType});
     this->directiveTypesp(new AstConst{fl, directiveType});
-    // Parser creates these but are unused, nuke them
-    if (levelp) VL_DO_DANGLING(levelp->deleteTree(), levelp);
-    if (itemsp) VL_DO_DANGLING(itemsp->deleteTree(), itemsp);
+    setScopeArgs(levelp, itemsp);
 }
 AstAssertCtl::AstAssertCtl(FileLine* fl, AstNodeExpr* controlTypep, AstNodeExpr* assertTypesp,
                            AstNodeExpr* directiveTypep, AstNodeExpr* levelp, AstNodeExpr* itemsp)
@@ -638,9 +636,22 @@ AstAssertCtl::AstAssertCtl(FileLine* fl, AstNodeExpr* controlTypep, AstNodeExpr*
     this->controlTypep(controlTypep);
     this->assertTypesp(assertTypesp);
     this->directiveTypesp(directiveTypep);
-    // Parser creates these but are unused, nuke them
-    if (levelp) VL_DO_DANGLING(levelp->deleteTree(), levelp);
-    if (itemsp) VL_DO_DANGLING(itemsp->deleteTree(), itemsp);
+    setScopeArgs(levelp, itemsp);
+}
+void AstAssertCtl::setScopeArgs(AstNodeExpr* levelp, AstNodeExpr* itemsp) {
+    if (!itemsp) {
+        if (levelp) levelp->deleteTree();
+        return;
+    }
+    v3Global.setHasScopedAssertCtl();
+    addScopeArgsp(levelp ? levelp : new AstConst{fileline(), 0});
+    while (itemsp) {
+        AstNodeExpr* const nextp = VN_AS(itemsp->nextp(), NodeExpr);
+        if (nextp) nextp->unlinkFrBackWithNext();
+        addScopeArgsp(
+            new AstDot{fileline(), false, itemsp, new AstParseRef{fileline(), scopeMarker()}});
+        itemsp = nextp;
+    }
 }
 void AstAssertCtl::dump(std::ostream& str) const {
     Super::dump(str);

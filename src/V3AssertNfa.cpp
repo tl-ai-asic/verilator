@@ -269,44 +269,33 @@ static const char* assertPassOnQuery(bool vacuous) {
 static AstNodeExpr* assertOnCond(FileLine* flp, VAssertType type,
                                  VAssertDirectiveType directiveType) {
     if (!v3Global.opt.assertOn()) { return new AstConst{flp, AstConst::BitFalse{}}; }
-    return new AstCExpr{flp, AstCExpr::Pure{},
-                        V3AssertCommon::assertCtlGetCall("ASSERT_CTL_ON", type, directiveType), 1};
+    return V3AssertCommon::assertCtlGet(flp, "ASSERT_CTL_ON", type, directiveType);
 }
 
 static AstNodeExpr* assertKillGet(FileLine* flp, VAssertType type,
                                   VAssertDirectiveType directiveType) {
-    return new AstCExpr{flp, AstCExpr::Pure{},
-                        V3AssertCommon::assertCtlGetCall("ASSERT_CTL_KILL", type, directiveType),
-                        32};
+    return V3AssertCommon::assertCtlGet(flp, "ASSERT_CTL_KILL", type, directiveType, 32);
 }
 
-static string assertActionControlPrefix(VAssertDirectiveType directiveType) {
-    const int controlled = !!(static_cast<int>(directiveType)
-                              & (static_cast<int>(VAssertDirectiveType::ASSERT)
-                                 | static_cast<int>(VAssertDirectiveType::COVER)
-                                 | static_cast<int>(VAssertDirectiveType::ASSUME)));
-    const int checkRuntime = controlled & static_cast<int>(v3Global.opt.assertOn());
-    return "("s + std::to_string(controlled ^ 1) + " || ("s + std::to_string(checkRuntime)
-           + " && "s;
+static AstNodeExpr* assertActionCond(FileLine* flp, const char* query, VAssertType type,
+                                     VAssertDirectiveType directiveType) {
+    if (!(directiveType
+          & (VAssertDirectiveType::ASSERT | VAssertDirectiveType::COVER
+             | VAssertDirectiveType::ASSUME))) {
+        return new AstConst{flp, AstConst::BitTrue{}};
+    }
+    if (!v3Global.opt.assertOn()) return new AstConst{flp, AstConst::BitFalse{}};
+    return V3AssertCommon::assertCtlGet(flp, query, type, directiveType);
 }
 
 static AstNodeExpr* assertPassOnCond(FileLine* flp, VAssertType type,
                                      VAssertDirectiveType directiveType, bool vacuous) {
-    return new AstCExpr{
-        flp, AstCExpr::Pure{},
-        assertActionControlPrefix(directiveType)
-            + V3AssertCommon::assertCtlGetCall(assertPassOnQuery(vacuous), type, directiveType)
-            + "))"s,
-        1};
+    return assertActionCond(flp, assertPassOnQuery(vacuous), type, directiveType);
 }
 
 static AstNodeExpr* assertFailOnCond(FileLine* flp, VAssertType type,
                                      VAssertDirectiveType directiveType) {
-    return new AstCExpr{
-        flp, AstCExpr::Pure{},
-        assertActionControlPrefix(directiveType)
-            + V3AssertCommon::assertCtlGetCall("ASSERT_CTL_FAIL_ON", type, directiveType) + "))"s,
-        1};
+    return assertActionCond(flp, "ASSERT_CTL_FAIL_ON", type, directiveType);
 }
 
 static AstIf* newPassOnIf(FileLine* flp, AstNodeExpr* firep, AstNodeStmt* bodyp, VAssertType type,
@@ -3285,6 +3274,9 @@ class AssertNfaVisitor final : public VNVisitor {
     }
 
     void processAssertion(AstNodeCoverOrAssert* assertp) {
+        string& scope = V3AssertCommon::controlScope();
+        VL_RESTORER_COPY(scope);
+        scope = V3AssertCommon::controlScopeOf(assertp);
         if (assertp->immediate()) return;
 
         AstPropSpec* const propp = prepareAssertionProp(assertp);
@@ -3292,6 +3284,11 @@ class AssertNfaVisitor final : public VNVisitor {
 
         PropertyParts parts = decomposeProperty(propp);
         UASSERT_OBJ(parts.seqExprp, propp, "Property body must be an expression");
+        // An unbounded eventual consequent needs one running process per obligation. The
+        // NFA supplies the matching antecedent and V3AssertPre starts those processes.
+        const bool eventual = !parts.isFollowedBy && parts.hasImplication
+                              && VN_IS(parts.seqExprp, Eventually) && VN_IS(assertp, Assert);
+        if (eventual && !hasMultiCycleExpr(parts.triggerExprp)) return;
 
         // Unwrap `not` (IEEE 1800-2023 16.12.1); odd count -> negated semantics.
         AstNodeExpr* seqBodyp = parts.seqExprp;
@@ -3350,7 +3347,9 @@ class AssertNfaVisitor final : public VNVisitor {
         SvaNfaBuilder builder{graph,      m_modp,     m_propTempNames,
                               isCoverSeq, isSeqEvent, coverp != nullptr};
 
-        const BuildResult result = buildAssertionGraph(builder, graph, seqBodyp, parts, flp);
+        const BuildResult result = eventual
+                                       ? builder.build(parts.triggerExprp)
+                                       : buildAssertionGraph(builder, graph, seqBodyp, parts, flp);
         if (result.valid()) wireMatchAndMidSources(graph, result, flp);
         if (!result.valid()) {
             // Fall through to V3AssertPre for unsupported constructs; only
@@ -3389,9 +3388,17 @@ class AssertNfaVisitor final : public VNVisitor {
             = m_loweringp->lower(assertp, graph, senTreep, result.finalCondp, disableExprp,
                                  needsThreadFailReplay, needsThreadFailReplay && !negated);
         AstNodeExpr* matchExprp = nullptr;
-        AstNodeExpr* const outputExprp = m_loweringp->assembleResult(
-            assertp, negated, result.finalCondp, signals, needMatch ? &matchExprp : nullptr);
+        AstNodeExpr* const outputExprp
+            = m_loweringp->assembleResult(assertp, negated, result.finalCondp, signals,
+                                          needMatch || eventual ? &matchExprp : nullptr);
         if (result.finalCondp && !result.finalCondp->backp()) pushDeletep(result.finalCondp);
+        if (eventual) {
+            parts.triggerExprp->replaceWith(matchExprp);
+            pushDeletep(parts.triggerExprp);
+            pushDeletep(outputExprp);
+            pushDeletep(senTreep);
+            return;
+        }
         finishDirective(assertp, parts, senTreep, outputExprp, matchExprp, signals.matchCountp,
                         signals.threadFailCountp);
         VL_DO_DANGLING(pushDeletep(senTreep), senTreep);

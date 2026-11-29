@@ -203,6 +203,10 @@ class VerilatedContextImpData final {
     friend class VerilatedContextImp;
 
 protected:
+    mutable VerilatedMutex m_assertMutex;
+    std::map<const VerilatedSyms*, std::map<unsigned, VerilatedContext::AssertState>>
+        m_assertScopes VL_GUARDED_BY(m_assertMutex);
+
     // Map of <scope_name, scope pointer>
     // Used by scopeInsert, scopeFind, scopeErase, scopeNameMap
     mutable VerilatedMutex m_nameMutex;  // Protect m_nameMap

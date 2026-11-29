@@ -128,6 +128,7 @@ class AssertElabVisitor final : public VNVisitor {
     // In the property expression of an assertion, the only place left where a sequence or
     // property instance is legal, as SeqEventLowerVisitor lowered the sequence event controls
     bool m_inPropExpr = false;
+    bool m_inInactiveCover = false;  // Passive cover with no user coverage requested
     V3UniqueNames m_propVarNames{"__Vpropvar"};  // Property-local variable names
     // Declaration file line -> its copy with coverage off, for inlined bodies
     std::unordered_map<FileLine*, FileLine*> m_noCoverFileLines;
@@ -323,8 +324,12 @@ class AssertElabVisitor final : public VNVisitor {
     void inlineSequence(AstSchemaRef* schemaRefp, AstSequence* seqp) {
         for (AstNode* const declp : seqp->declspList()) {
             if (VN_AS(declp, Var)->isIO()) continue;
-            declp->v3warn(E_UNSUPPORTED, "Unsupported: local variable in a sequence declaration"
-                                         " (IEEE 1800-2023 16.10)");
+            if (!m_inInactiveCover) {
+                declp->v3warn(E_UNSUPPORTED,
+                              "Unsupported: local variable in a sequence declaration"
+                              " (IEEE 1800-2023 16.10)");
+            }
+            seqp->isReferenced(false);
             schemaRefp->replaceWith(new AstConst{schemaRefp->fileline(), AstConst::BitFalse{}});
             VL_DO_DANGLING(pushDeletep(schemaRefp), schemaRefp);
             return;
@@ -346,6 +351,12 @@ class AssertElabVisitor final : public VNVisitor {
         VL_RESTORER_COPY(m_propVarNames);
         m_modp = nodep;
         m_propVarNames.reset();
+        iterateChildren(nodep);
+    }
+    void visit(AstCover* nodep) override {
+        VL_RESTORER(m_inInactiveCover);
+        m_inInactiveCover
+            = !v3Global.opt.coverageUser() && !nodep->passsp() && !nodep->isSeqEvent();
         iterateChildren(nodep);
     }
     void visit(AstPropSpec* nodep) override {

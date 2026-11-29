@@ -925,6 +925,27 @@ uint32_t VlCoverpoint::sizedEnd(uint32_t sized) const {
     return data.m_first + data.m_count;
 }
 
+void VlCoverpoint::rangeFinish(VlCovBinKind kind, bool array, uint32_t limit, const char* name,
+                               const char* file, int line, int col) {
+    ValueData& data = *m_valuesp;
+    ValueData::With& with = data.m_with;
+    with = ValueData::With{};
+    with.m_grouping = array ? VlCovBinGrouping::Values : VlCovBinGrouping::Single;
+    for (ValueData::SizedElement& element : data.m_sizedElements) {
+        with.m_kept.push_back({std::move(element.m_lo), std::move(element.m_hi), {}});
+    }
+    data.normalize(with.m_kept);
+    if (array) {
+        ValueData::Value count{data.positionWords()};
+        for (const ValueData::Range& range : with.m_kept) {
+            data.countValues(range.m_lo, range.m_hi, count);
+        }
+        with.m_full
+            = data.compare(count, data.toPosition(std::min(limit, UINT32_MAX - m_total))) > 0;
+    }
+    withFinish(kind, 1, true, name, file, line, col);
+}
+
 void VlCoverpoint::withBegin(VlCovBinGrouping grouping, uint32_t limit) {
     ValueData& data = *m_valuesp;
     ValueData::With& with = data.m_with;

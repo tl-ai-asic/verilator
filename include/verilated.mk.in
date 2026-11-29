@@ -126,7 +126,11 @@ endif
 
 CPPFLAGS += -I. $(VK_CPPFLAGS_WALL) $(VK_CPPFLAGS_ALWAYS)
 
-VPATH += ..
+# A hierarchical child owns its generated sources, objects, and archive. The parent
+# directory may contain identically named outputs from another library build.
+ifneq ($(VM_HIER_CHILD),1)
+  VPATH += ..
+endif
 VPATH += $(VERILATOR_ROOT)/include
 VPATH += $(VERILATOR_ROOT)/include/vltstd
 
