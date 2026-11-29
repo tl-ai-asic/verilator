@@ -1,0 +1,12 @@
+# OpenTitan IP UVM smoke tests
+
+These cases use OpenTitan's FuseSoC simulation cores and the Accellera UVM 1.2 library in this repository. Each case runs a named DVSim smoke sequence at one seed. The runner requires the sequence to finish, the OpenTitan pass banner, and zero UVM warnings, errors, and fatals.
+
+Build this Verilator checkout, install Z3, and activate an OpenTitan Python environment with FuseSoC and the dependencies required by the core generators. The tested OpenTitan revision is `b4651b3`. For a fresh checkout at that revision, apply the shared interface corrections once. They remove explicit lifetimes from three method prototypes and handle a time-zero clock activation event.
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/common-interfaces.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" pattgen_smoke
+```
+
+Run from the Verilator checkout. Use `--help` for the supported cases and seed, wall-time limit, build-directory, and parallel build options. The default output directory is `$OPENTITAN/build/verilator-uvm/<ip>`. It contains the FuseSoC file list, compiled model, and build and simulation logs.

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# Copyright lowRISC contributors (OpenTitan project).
+# Licensed under the Apache License, Version 2.0, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0
+"""Build and run an OpenTitan IP UVM test using the Verilator fork's UVM 1.2.
+
+See README.md for the OpenTitan revision and prerequisites.
+"""
+
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+HERE = Path(__file__).resolve().parent
+
+
+def run(command, cwd, env, log, timeout=None):
+    print(f"{shlex.join(map(str, command))}\nLog: {log}", flush=True)
+    with log.open("w") as output:
+        try:
+            result = subprocess.run(command, cwd=cwd, env=env, stdout=output,
+                                    stderr=subprocess.STDOUT, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            print(f"Simulation timed out after {timeout} seconds. See {log}", file=sys.stderr)
+            raise SystemExit(124) from None
+    if result.returncode:
+        print("\n".join(log.read_text(errors="replace").splitlines()[-25:]), file=sys.stderr)
+        raise SystemExit(result.returncode)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    cases = json.loads((HERE / "smoke.json").read_text())
+    parser.add_argument("--opentitan", required=True, type=Path)
+    parser.add_argument("--verilator-root", type=Path, default=HERE.parents[1])
+    parser.add_argument("test", choices=sorted(cases))
+    parser.add_argument("--build-dir", type=Path)
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--timeout", type=int, default=1800, help="Simulation wall time in seconds")
+    args = parser.parse_args()
+    if args.jobs < 1 or args.timeout < 1 or not 1 <= args.seed < 2**31:
+        parser.error("use positive jobs, timeout and a seed from 1 to 2147483647")
+    root = args.opentitan.resolve()
+    case = cases[args.test]
+    vroot = args.verilator_root.resolve()
+    uvm = vroot / "uvm-1.2/upstream/distrib/src"
+    compat = vroot / "uvm-1.2/compat"
+    backend = vroot / "test_regress/t/uvm/v2017_1_0/dpi"
+    env = dict(os.environ, VERILATOR_ROOT=str(vroot))
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(root / "util"), env.get("PYTHONPATH")]))
+    fusesoc = shutil.which("fusesoc")
+    if not fusesoc or not (vroot / "bin/verilator_bin").is_file() or not (uvm / "uvm_pkg.sv").is_file():
+        parser.error("activate the OpenTitan FuseSoC environment and supply the built Verilator checkout")
+    if not shutil.which("z3"):
+        parser.error("z3 must be on PATH")
+    ip = case["ip"]
+    core = case.get("core", f"lowrisc:dv:{ip}_sim:0.1")
+    sequence = case.get("sequence", f"{args.test}_vseq")
+    out = (args.build_dir or root / "build" / "verilator-uvm" / ip).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    env["XDG_CACHE_HOME"] = str(out / "cache")
+    work = out / "fusesoc"
+    # Use the core's native file-list backend so its RTL, bind files, and RAL generators
+    # are precisely the ones selected by the project's simulation target.
+    run([fusesoc, "--cores-root", "hw", "run", "--target=sim",
+         "--mapping=lowrisc:prim_generic:all:0.1", f"--work-root={work}", "--setup",
+         core], root, env, out / "fusesoc.log")
+    model = out / "model"
+    # The upstream VERILATOR preprocessor branch selects the non-UVM RTL-only flow.
+    run([vroot / "bin/verilator", "--binary", "--timing", "--assert", "-UVERILATOR",
+         "--vpi", HERE / "visibility.vlt",
+         "--timescale", "1ns/1ps", "-Wno-fatal",
+         "--top-module", "tb", "--Mdir", model, "-j", str(args.jobs),
+         "-MAKEFLAGS", "CFG_WITH_CCWARN=no OPT_FAST=-O0 OPT_SLOW=-O0",
+         "+define+UVM", "+define+UVM_NO_DEPRECATED", "+define+UVM_REGEX_NO_DPI",
+         "+define+UVM_REG_ADDR_WIDTH=32",
+         "+define+UVM_REG_DATA_WIDTH=32", "+define+UVM_REG_BYTENABLE_WIDTH=4",
+         "+define+SIMULATION", "+define+DUT_HIER=tb.dut", f"+incdir+{uvm}",
+         "-CFLAGS", shlex.join([f"-I{compat}", f"-I{uvm / 'dpi'}", f"-I{backend}"]),
+         uvm / "uvm_pkg.sv", "-f", core.replace(":", "_") + ".scr", compat / "uvm_dpi.cc"],
+        work, env, out / "compile.log")
+    logfile = out / f"{args.test}-{args.seed}.log"
+    test_class = case.get("test_class", f"{ip}_base_test")
+    run([model / "Vtb", f"+verilator+seed+{args.seed}", f"+UVM_TESTNAME={test_class}",
+         f"+UVM_TEST_SEQ={sequence}", "+UVM_VERBOSITY=UVM_MEDIUM", "+smoke_test=1",
+         *case.get("run_opts", [])], work, env, logfile, args.timeout)
+    report = logfile.read_text(errors="replace")
+    severities = dict(re.findall(r"^UVM_(WARNING|ERROR|FATAL)\s*:\s*(\d+)\s*$", report, re.M))
+    if (severities != {"WARNING": "0", "ERROR": "0", "FATAL": "0"}
+            or "TEST PASSED CHECKS" not in report.splitlines() or "TEST FAILED CHECKS" in report
+            or f"Finished test sequence {sequence}" not in report):
+        sys.exit(f"{args.test} did not meet its completion and report checks. See {logfile}")
+    print(f"PASS {args.test} seed {args.seed}")
+
+
+if __name__ == "__main__":
+    main()

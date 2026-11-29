@@ -1,0 +1,5 @@
+{
+  "adc_ctrl_smoke": {"ip": "adc_ctrl", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+  "pattgen_smoke": {"ip": "pattgen", "run_opts": ["+cdc_instrumentation_enabled=1"]},
+  "rv_timer_random": {"ip": "rv_timer", "run_opts": ["+cdc_instrumentation_enabled=1", "+test_timeout_ns=10000000000"]}
+}

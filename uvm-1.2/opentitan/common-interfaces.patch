@@ -1,0 +1,39 @@
+diff --git a/hw/dv/sv/common_ifs/clk_rst_if.sv b/hw/dv/sv/common_ifs/clk_rst_if.sv
+index 27a89be..ac37b52 100644
+--- a/hw/dv/sv/common_ifs/clk_rst_if.sv
++++ b/hw/dv/sv/common_ifs/clk_rst_if.sv
+@@ -316,7 +316,7 @@ interface clk_rst_if (
+     // wait a whole number of clock periods, which means it's possible for the clock to synchronise
+     // with the "expected" timestamps.
+     bit done;
+-    @set_active_called;
++    wait (set_active_called.triggered);
+     if (drive_clk) begin
+       fork
+         begin
+diff --git a/hw/dv/sv/sec_cm/sec_cm_base_if_proxy.sv b/hw/dv/sv/sec_cm/sec_cm_base_if_proxy.sv
+index ff631cd..06cfa96 100644
+--- a/hw/dv/sv/sec_cm/sec_cm_base_if_proxy.sv
++++ b/hw/dv/sv/sec_cm/sec_cm_base_if_proxy.sv
+@@ -18,6 +18,6 @@ virtual class sec_cm_base_if_proxy extends uvm_object;
+ 
+   `uvm_object_new
+ 
+-  pure virtual task automatic inject_fault();
+-  pure virtual task automatic restore_fault();
++  pure virtual task inject_fault();
++  pure virtual task restore_fault();
+ endclass
+diff --git a/hw/dv/sv/tl_agent/tl_seq_item.sv b/hw/dv/sv/tl_agent/tl_seq_item.sv
+index 6c8eb50..943f3d1 100644
+--- a/hw/dv/sv/tl_agent/tl_seq_item.sv
++++ b/hw/dv/sv/tl_agent/tl_seq_item.sv
+@@ -187,7 +187,7 @@ class tl_seq_item extends uvm_sequence_item;
+ 
+   // Return the data that is being written by this transaction on the A channel. This is the
+   // contents of a_data, but masked by zeroing the bytes where a_mask is false.
+-  extern function automatic logic [DataWidth-1:0] get_written_data();
++  extern function logic [DataWidth-1:0] get_written_data();
+ 
+   // Return true if the A channel for this item is a PutFullData message and the a_mask field is not
+   // high for all the active byte lanes.
