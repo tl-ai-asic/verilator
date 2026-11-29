@@ -1894,15 +1894,17 @@ class ConstraintExprVisitor final : public VNVisitor {
         }
         FileLine* const fl = nodep->fileline();
         AstSFormatF* newp = nullptr;
-        const AstSFormatF* const frompFmtp = VN_AS(nodep->fromp(), SFormatF);
-        if (frompFmtp->name().rfind("%s.%s", 0) == 0) {
-            // Array element name, possibly already extended by an outer struct member
-            newp = new AstSFormatF{fl, frompFmtp->name() + "." + nodep->name(), false,
-                                   frompFmtp->exprsp()->cloneTreePure(true)};
-            if (newp->exprsp()->nextp()->name().rfind("#x", 0) == 0)
-                newp->exprsp()->nextp()->name("%x");  //  for #x%x to %x
+        AstNodeExpr* const fromp = nodep->fromp()->unlinkFrBack();
+        if (AstSFormatF* const fmtp = VN_CAST(fromp, SFormatF)) {
+            newp = fmtp;
+            if (newp->name().rfind("%s.%s", 0) == 0
+                && newp->exprsp()->nextp()->name().rfind("#x", 0) == 0) {
+                newp->exprsp()->nextp()->name("%x");  // for #x%x to %x
+            }
+            newp->name(newp->name() + "." + nodep->name());
         } else {
-            newp = new AstSFormatF{fl, frompFmtp->name() + "." + nodep->name(), false, nullptr};
+            // Keep the mode gate until the entire member path can select a name or a value.
+            newp = new AstSFormatF{fl, "%s." + nodep->name(), false, fromp};
         }
         nodep->replaceWith(newp);
         VL_DO_DANGLING(pushDeletep(nodep), nodep);

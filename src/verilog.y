@@ -66,6 +66,23 @@ static void STRENGTH_LIST(AstNode* listp, AstStrengthSpec* specp) {
         assignp->strengthSpecp(specp->backp() ? specp->cloneTree(false) : specp);
     }
 }
+// A pull with an explicit strength participates in ordinary net driver resolution.
+static AstNode* PULL_STRENGTH_LIST(AstNode* pullsp, AstStrengthSpec* specp) {
+    if (!specp) return pullsp;
+    AstNode* resultp = nullptr;
+    while (pullsp) {
+        AstPull* const pullp = VN_AS(pullsp, Pull);
+        pullsp = pullp->nextp() ? pullp->nextp()->unlinkFrBackWithNext() : nullptr;
+        FileLine* const fl = pullp->fileline();
+        AstConst* const valuep = new AstConst{fl, AstConst::StringToParse{},
+                                             pullp->direction() ? "'1" : "'0"};
+        AstAssignW* const assignp = new AstAssignW{fl, pullp->lhsp()->unlinkFrBack(), valuep};
+        resultp = AstNode::addNextNull(resultp, new AstAlways{assignp});
+        pullp->deleteTree();
+    }
+    STRENGTH_LIST(resultp, specp);
+    return resultp;
+}
 //======================================================================
 // Statics (for here only)
 
@@ -5687,8 +5704,8 @@ gateDecl<nodep>:
         |       yNOR    driveStrengthE delay_controlE gateNorList ';'     { $$ = $4; STRENGTH_LIST($4, $2); DELAY_LIST($4, $3); }
         |       yXOR    driveStrengthE delay_controlE gateXorList ';'     { $$ = $4; STRENGTH_LIST($4, $2); DELAY_LIST($4, $3); }
         |       yXNOR   driveStrengthE delay_controlE gateXnorList ';'    { $$ = $4; STRENGTH_LIST($4, $2); DELAY_LIST($4, $3); }
-        |       yPULLDOWN pulldown_strengthE delay_controlE gatePulldownList ';'   { $$ = $4; DELAY_LIST($4, $3); }
-        |       yPULLUP   pullup_strengthE   delay_controlE gatePullupList ';'     { $$ = $4; DELAY_LIST($4, $3); }
+        |       yPULLDOWN pulldown_strengthE delay_controlE gatePulldownList ';'  { $$ = PULL_STRENGTH_LIST($4, $2); DELAY_LIST($$, $3); }
+        |       yPULLUP   pullup_strengthE   delay_controlE gatePullupList ';'  { $$ = PULL_STRENGTH_LIST($4, $2); DELAY_LIST($$, $3); }
         |       yNMOS     delay_controlE gateBufif1List ';'     { $$ = $3; DELAY_LIST($3, $2); }
         |       yPMOS     delay_controlE gateBufif0List ';'     { $$ = $3; DELAY_LIST($3, $2); }
         //
@@ -5941,32 +5958,32 @@ driveStrengthE<strengthSpecp>:
 driveStrength<strengthSpecp>:
                 yP_PAR__STRENGTH strength0 ',' strength1 ')' { $$ = new AstStrengthSpec{$1, $2, $4}; }
         |       yP_PAR__STRENGTH strength1 ',' strength0 ')' { $$ = new AstStrengthSpec{$1, $4, $2}; }
-        |       yP_PAR__STRENGTH strength0 ',' yHIGHZ1 ')' { $$ = nullptr; BBUNSUP($<fl>4, "Unsupported: highz strength"); }
-        |       yP_PAR__STRENGTH strength1 ',' yHIGHZ0 ')' { $$ = nullptr; BBUNSUP($<fl>4, "Unsupported: highz strength"); }
-        |       yP_PAR__STRENGTH yHIGHZ0 ',' strength1 ')' { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: highz strength"); }
-        |       yP_PAR__STRENGTH yHIGHZ1 ',' strength0 ')' { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: highz strength"); }
+        |       yP_PAR__STRENGTH strength0 ',' yHIGHZ1 ')' { $$ = new AstStrengthSpec{$1, $2, VStrength::HIGHZ}; }
+        |       yP_PAR__STRENGTH strength1 ',' yHIGHZ0 ')' { $$ = new AstStrengthSpec{$1, VStrength::HIGHZ, $2}; }
+        |       yP_PAR__STRENGTH yHIGHZ0 ',' strength1 ')' { $$ = new AstStrengthSpec{$1, VStrength::HIGHZ, $4}; }
+        |       yP_PAR__STRENGTH yHIGHZ1 ',' strength0 ')' { $$ = new AstStrengthSpec{$1, $4, VStrength::HIGHZ}; }
         ;
 
-pulldown_strengthE<nodep>:  // IEEE: [ pulldown_strength ]
+pulldown_strengthE<strengthSpecp>:  // IEEE: [ pulldown_strength ]
                 /* empty */                             { $$ = nullptr; }
         |       pulldown_strength                       { $$ = $1; }
         ;
 
-pulldown_strength<nodep>:  // IEEE: pulldown_strength
-                yP_PAR__STRENGTH strength0 ',' strength1 ')'  { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: pulldown strength"); }
-        |       yP_PAR__STRENGTH strength1 ',' strength0 ')'  { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: pulldown strength"); }
-        |       yP_PAR__STRENGTH strength0 ')'                { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: pulldown strength"); }
+pulldown_strength<strengthSpecp>:  // IEEE: pulldown_strength
+                yP_PAR__STRENGTH strength0 ',' strength1 ')'  { $$ = new AstStrengthSpec{$1, $2, $2}; }
+        |       yP_PAR__STRENGTH strength1 ',' strength0 ')'  { $$ = new AstStrengthSpec{$1, $4, $4}; }
+        |       yP_PAR__STRENGTH strength0 ')'                { $$ = new AstStrengthSpec{$1, $2, $2}; }
         ;
 
-pullup_strengthE<nodep>:  // IEEE: [ pullup_strength ]
+pullup_strengthE<strengthSpecp>:  // IEEE: [ pullup_strength ]
                 /* empty */                             { $$ = nullptr; }
         |       pullup_strength                         { $$ = $1; }
         ;
 
-pullup_strength<nodep>:  // IEEE: pullup_strength
-                yP_PAR__STRENGTH strength0 ',' strength1 ')'  { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: pullup strength"); }
-        |       yP_PAR__STRENGTH strength1 ',' strength0 ')'  { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: pullup strength"); }
-        |       yP_PAR__STRENGTH strength1 ')'                { $$ = nullptr; BBUNSUP($<fl>2, "Unsupported: pullup strength"); }
+pullup_strength<strengthSpecp>:  // IEEE: pullup_strength
+                yP_PAR__STRENGTH strength0 ',' strength1 ')'  { $$ = new AstStrengthSpec{$1, $4, $4}; }
+        |       yP_PAR__STRENGTH strength1 ',' strength0 ')'  { $$ = new AstStrengthSpec{$1, $2, $2}; }
+        |       yP_PAR__STRENGTH strength1 ')'                { $$ = new AstStrengthSpec{$1, $2, $2}; }
         ;
 
 //************************************************

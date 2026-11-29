@@ -245,6 +245,13 @@ class LinkCellsVisitor final : public VNVisitor {
     string m_origTopModuleName;  // original name of the top module
     int m_modDepth = 0;  // Depth of the current module
     uint64_t m_statModsScanned = 0;  // Modules examined by readModNames
+    struct InstanceBind final {
+        AstNodeModule* rootp;
+        AstBind* bindp;
+        std::vector<std::string> path;  // Leaf first
+    };
+    std::vector<InstanceBind> m_instanceBinds;
+    std::unordered_set<AstCell*> m_boundPaths;  // Instances with their own module definition
 
     // METHODS
     V3GraphVertex* vertex(AstNodeModule* nodep) {
@@ -414,6 +421,63 @@ class LinkCellsVisitor final : public VNVisitor {
         }
     }
 
+    // Give a selected instance its own definition before attaching the bound cell.
+    // A sibling using the same module, including the same parameters, must remain independent.
+    AstNodeModule* specializeBindPath(AstNodeModule* parentp, AstCell* cellp) {
+        AstNodeModule* const origp = cellp->modp();
+        if (!m_boundPaths.insert(cellp).second) return origp;
+        AstNodeModule* const modp = origp->cloneTree(false);
+        modp->name(origp->name() + "__Vbind" + cvtToStr(m_boundPaths.size()));
+        modp->user1p(nullptr);
+        modp->inLibrary(true);
+        insertModInLib(modp->name(), modp->libname(), modp);
+        insertModInGlobalLib(modp->name(), modp);
+        v3Global.rootp()->addModulesp(modp);
+        // Its children retain their already resolved definitions and connections.
+        for (V3GraphEdge& edge : vertex(origp)->outEdges()) {
+            if (const CellEdge* const ep = edge.cast<CellEdge>()) {
+                if (AstCell* const childp = ep->cellp()->clonep()) {
+                    cellEdge(vertex(modp), edge.top(), edge.weight(), edge.cutable(), childp);
+                }
+            } else {
+                newEdge(vertex(modp), edge.top(), edge.weight(), edge.cutable());
+            }
+        }
+        cellp->modp(modp);
+        cellp->modName(modp->name());
+        cellEdge(vertex(parentp), vertex(modp), 1, false, cellp);
+        return modp;
+    }
+    static AstCell* findBindCell(AstNodeModule* modp, const std::string& name) {
+        for (AstNode* const stmtp : modp->stmtspList()) {
+            if (VN_IS(stmtp, Cell) && stmtp->name() == name) return VN_AS(stmtp, Cell);
+        }
+        return nullptr;
+    }
+    AstNodeModule* instanceBindTarget(const InstanceBind& bind) {
+        AstNodeModule* modp = bind.rootp;
+        for (auto it = bind.path.rbegin(); it != bind.path.rend(); ++it) {
+            AstCell* const cellp = findBindCell(modp, *it);
+            if (!cellp || cellp->rangep() || !cellp->modp() || cellp->modp()->recursive()) {
+                return nullptr;
+            }
+            modp = specializeBindPath(modp, cellp);
+        }
+        return modp;
+    }
+    void attachBind(AstNodeModule* modp, AstBind* bindp) {
+        if (modp && !modp->verilatorLib()) {
+            AstNode* const cellsp = bindp->cellsp()->unlinkFrBackWithNext();
+            VL_RESTORER(m_modp);
+            VL_RESTORER(m_fromBind);
+            m_modp = modp;
+            m_fromBind = true;
+            modp->addStmtsp(cellsp);
+            iterateAndNextNull(cellsp);
+        }
+        pushDeletep(bindp);
+    }
+
     // VISITORS
     void visit(AstNetlist* nodep) override {
         readModNames(nodep->modulesp());
@@ -449,6 +513,33 @@ class LinkCellsVisitor final : public VNVisitor {
         }
 
         // Find levels in graph
+        if (!m_instanceBinds.empty()) {
+            // Apply a module's local binds before a parent specializes that module.
+            for (InstanceBind& bind : m_instanceBinds) {
+                if (findBindCell(bind.rootp, bind.path.back())) continue;
+                AstNodeModule* const modp = findModuleSym(bind.path.back(), bind.rootp->libname());
+                if (modp
+                    && (modp == bind.rootp || vertex(modp) == m_topVertexp
+                        || (!m_topVertexp && vertex(modp)->inEmpty()))) {
+                    bind.rootp = modp;
+                    bind.path.pop_back();
+                }
+            }
+            m_graph.rank();
+            std::stable_sort(m_instanceBinds.begin(), m_instanceBinds.end(),
+                             [this](const auto& a, const auto& b) {
+                                 return vertex(a.rootp)->rank() > vertex(b.rootp)->rank();
+                             });
+            for (size_t i = 0; i < m_instanceBinds.size(); ++i) {
+                AstBind* const bindp = m_instanceBinds[i].bindp;
+                AstNodeModule* const targetp = instanceBindTarget(m_instanceBinds[i]);
+                if (!targetp) {
+                    bindp->targetp()->v3warn(E_UNSUPPORTED,
+                                             "Unsupported: bind with dotted bind_target_scope");
+                }
+                attachBind(targetp, bindp);
+            }
+        }
         m_graph.removeRedundantEdgesMax(&V3GraphEdge::followAlwaysTrue);
         if (dumpGraphLevel()) m_graph.dumpDotFilePrefixed("linkcells");
         m_graph.rank();
@@ -599,32 +690,31 @@ class LinkCellsVisitor final : public VNVisitor {
     void visit(AstBind* nodep) override {
         // Bind: Has cells underneath that need to be put into the new
         // module, and cells which need resolution
-        // TODO this doesn't allow bind to dotted hier names, that would require
-        // this move to post param, which would mean we do not auto-read modules
-        // and means we cannot compute module levels until later.
         UINFO(4, "Link Bind: " << nodep);
         AstParseRef* const targetp = VN_CAST(nodep->targetp(), ParseRef);
         if (!targetp) {
-            nodep->targetp()->v3warn(E_UNSUPPORTED,
-                                     "Unsupported: bind with dotted bind_target_scope");
-            VL_DO_DANGLING(pushDeletep(nodep->unlinkFrBack()), nodep);
+            std::vector<std::string> path;
+            AstNode* partp = nodep->targetp();
+            while (const AstDot* const dotp = VN_CAST(partp, Dot)) {
+                const AstParseRef* const refp = VN_CAST(dotp->rhsp(), ParseRef);
+                if (!refp) break;
+                path.push_back(refp->name());
+                partp = dotp->lhsp();
+            }
+            if (VN_IS(partp, ParseRef) && nodep->aboveLoopp() == m_modp) {
+                path.push_back(partp->name());
+                m_instanceBinds.push_back({m_modp, nodep->unlinkFrBack(), std::move(path)});
+            } else {
+                nodep->targetp()->v3warn(E_UNSUPPORTED,
+                                         "Unsupported: bind with dotted bind_target_scope");
+                pushDeletep(nodep->unlinkFrBack());
+            }
             return;
         }
         const std::string name = targetp->name();
 
         AstNodeModule* const modp = resolveModule(nodep, name, m_modp->libname());
-        if (modp && !modp->verilatorLib()) {
-            AstNode* const cellsp = nodep->cellsp()->unlinkFrBackWithNext();
-            // Module may have already linked, so need to pick up these new cells
-            VL_RESTORER(m_modp);
-            VL_RESTORER(m_fromBind);
-            m_modp = modp;
-            m_fromBind = true;
-            // Important that this adds to end, as next iterate assumes does all cells
-            modp->addStmtsp(cellsp);
-            iterateAndNextNull(cellsp);
-        }
-        VL_DO_DANGLING(pushDeletep(nodep->unlinkFrBack()), nodep);
+        attachBind(modp, nodep->unlinkFrBack());
     }
 
     void visit(AstCell* nodep) override {

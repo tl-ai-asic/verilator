@@ -10,10 +10,13 @@ module t;
   wire (highz0, pull1) c = 0;
   wire (highz1, supply0) d = 1;
 
-  always begin
-    if (a === 1'bz && b === 1'bz && c === 1'bz && d === 1'bz) begin
-      $write("*-* All Finished *-*\n");
-      $finish;
-    end
+  // A complementary pull determines the value when each driver releases its net.
+  pullup (pull1) pa (a), pd (d);
+  pulldown (pull0) pb (b), pc (c);
+  initial begin
+    #1;
+    if ({a, b, c, d} !== 4'b1001) $stop;
+    $display("*-* All Finished *-*");
+    $finish;
   end
 endmodule

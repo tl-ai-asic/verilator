@@ -1584,7 +1584,17 @@ class TristateVisitor final : public TristateBaseVisitor {
 
     void addToAssignmentList(AstAssignW* nodep) {
         if (AstStrengthSpec* const specp = nodep->strengthSpecp()) {
-            if (specp->strength0() != specp->strength1()) {
+            if (specp->strength0() == VStrength::HIGHZ || specp->strength1() == VStrength::HIGHZ) {
+                // Each bit drives only its non-highz polarity (IEEE 1800-2023 28.12).
+                const bool driveOne = specp->strength0() == VStrength::HIGHZ;
+                const VStrength strength = driveOne ? specp->strength1() : specp->strength0();
+                FileLine* const fl = nodep->fileline();
+                AstNodeExpr* enablep = nodep->rhsp()->unlinkFrBack();
+                if (!driveOne) enablep = new AstNot{fl, enablep};
+                nodep->rhsp(new AstBufIf1{fl, enablep, newAllZerosOrOnes(enablep, driveOne)});
+                specp->replaceWith(new AstStrengthSpec{fl, strength, strength});
+                VL_DO_DANGLING(pushDeletep(specp), specp);
+            } else if (specp->strength0() != specp->strength1()) {
                 const bool onlyOne = drivesOnly(nodep->rhsp(), true);
                 if (onlyOne || drivesOnly(nodep->rhsp(), false)) {
                     const VStrength strength = onlyOne ? specp->strength1() : specp->strength0();

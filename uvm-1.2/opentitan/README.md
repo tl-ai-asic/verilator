@@ -32,14 +32,16 @@ the C reference model from the FuseSoC file list. The separate memory smoke
 currently fails when a SoC control-bus transfer crosses the 32-bit address
 boundary. The scoreboard expects the address to continue above 4 GiB.
 
+The SPI host smoke checks bidirectional traffic using the upstream scoreboard.
 The SPI device flash smoke runs with either of OpenTitan's SRAM implementations.
-Before running it at the pinned revision, apply the SPI array casts. IEEE
+Before running either IP at the pinned revision, apply the SPI array casts. IEEE
 1800-2017 sections 7.6 and 6.22.2 require equivalent element types for these
 whole unpacked-array assignments. The explicit casts convert between the
 two-state and four-state byte element types used by the SPI agent.
 
 ```sh
 git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/spi-array-casts.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_host_smoke
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_device_flash_mode_1r1w
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_device_flash_mode_2p
 ```

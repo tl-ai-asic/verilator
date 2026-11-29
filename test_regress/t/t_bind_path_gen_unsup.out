@@ -1,0 +1,8 @@
+%Error-UNSUPPORTED: t/t_bind_path_gen_unsup.v:17:22: Unsupported: bind with dotted bind_target_scope
+   17 |     bind t.gen_target.inst marker other();
+      |                      ^
+                    ... For error description see https://verilator.org/warn/UNSUPPORTED?v=latest
+%Error-UNSUPPORTED: t/t_bind_path_gen_unsup.v:15:18: Unsupported: bind with dotted bind_target_scope
+   15 |   bind gen_target.inst marker probe();
+      |                  ^
+%Error: Exiting due to
