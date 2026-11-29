@@ -1750,17 +1750,24 @@ class WidthVisitor final : public VNVisitor {
             // Array indices are always constant
             const AstNodeDType* const fromDtp = nodep->fromp()->dtypep()->skipRefp();
             const AstUnpackArrayDType* const adtypep = VN_CAST(fromDtp, UnpackArrayDType);
-            if (!adtypep) {
+            if (!adtypep && !VN_IS(fromDtp, DynArrayDType)) {
                 UINFO(1, "    Related dtype: " << fromDtp);
                 nodep->v3fatalSrc("Packed array reference exceeds dimension of array");
             }
             // Build new array Dtype based on the original's base type, but with new bounds
             AstNodeDType* const newDtp
-                = new AstUnpackArrayDType{nodep->fileline(), adtypep->subDTypep(),
+                = new AstUnpackArrayDType{nodep->fileline(), fromDtp->subDTypep(),
                                           new AstRange{nodep->fileline(), nodep->declRange()}};
             v3Global.rootp()->typeTablep()->addTypesp(newDtp);
             nodep->dtypeFrom(newDtp);
 
+            if (!adtypep) {
+                if (!nodep->declRange().ascending() && nodep->declRange().elements() > 1) {
+                    nodep->v3error("Dynamic array slice must have ascending indices "
+                                   "(IEEE 1800-2023 7.4.6)");
+                }
+                return;
+            }
             if (!m_doGenerate) {
                 // Must check bounds before adding a select that truncates the bound
                 // Note we've already subtracted off LSB
@@ -4701,6 +4708,14 @@ class WidthVisitor final : public VNVisitor {
     }
 
     void visit(AstInside* nodep) override {
+        if (m_propertyp && nodep->exists([](const AstVarRef* refp) {
+                const AstVar* const varp = refp->varp();
+                return varp->isIO() && varp->basicp() && varp->basicp()->untyped();
+            })) {
+            // The actual determines the width of the membership comparisons.
+            nodep->dtypeSetBit();
+            return;
+        }
         userIterateAndNext(nodep->exprp(), WidthVP{CONTEXT_DET, PRELIM}.p());
         for (AstNode* const itemp : nodep->itemspList()) {
             VL_DO_DANGLING(userIterate(itemp, WidthVP{CONTEXT_DET, PRELIM}.p()), itemp);
@@ -6373,9 +6388,9 @@ class WidthVisitor final : public VNVisitor {
             methodOkArguments(nodep, 0, 1);
             if (nodep->argsp()) {
                 iterateCheckBool(nodep, "argument", methodArg(nodep, 0), BOTH);
-                nodep->dtypep(nodep->findBasicDType(VBasicDTypeKwd::INT));
-            } else {
                 nodep->dtypeSetVoid();
+            } else {
+                nodep->dtypeSetInt();
             }
             v3Global.useRandomizeMethods(true);
         } else {
@@ -9407,7 +9422,8 @@ class WidthVisitor final : public VNVisitor {
                 if (sensDtp->isDouble()) {
                     nodep->sensp()->v3error(
                         "Edge event control not legal on real type (IEEE 1800-2023 6.12.1)");
-                } else if (sensDtp->basicp() && !sensDtp->basicp()->keyword().isIntNumeric()) {
+                } else if (sensDtp->basicp() && !sensDtp->basicp()->untyped()
+                           && !sensDtp->basicp()->keyword().isIntNumeric()) {
                     nodep->sensp()->v3error("Edge event control not legal on non-integral type "
                                             "(IEEE 1800-2023 9.4.2)");
                 }
@@ -12490,6 +12506,17 @@ public:
         m_splitIfaceArrayVarps.clear();
         return nodep;
     }
+    void finishAssertionInsides(AstNetlist* netlistp) {
+        for (AstNodeModule* const modp : netlistp->modulespList()) {
+            VL_RESTORER(m_modep);
+            m_modep = modp;
+            std::vector<AstInside*> insideps;
+            modp->foreach([&](AstInside* insidep) { insideps.push_back(insidep); });
+            for (auto it = insideps.rbegin(); it != insideps.rend(); ++it) {
+                userIterate(*it, WidthVP{SELF, BOTH}.p());
+            }
+        }
+    }
     static bool lowerAsFixedAggregate(const AstNodeDType* const dtypep) {
         return dtypep->isStreamableFixedAggregate() && dtypep->containsUnpackedStruct();
     }
@@ -12535,8 +12562,27 @@ public:
                 const int queueElementSize = streamp->lhsp()->dtypep()->subDTypep()->width();
                 UASSERT_OBJ(queueElementSize <= lwidth, nodep, "LHS < RHS");
             }
+            const AstNodeDType* const srcDtp = streamp->lhsp()->dtypep()->skipRefp();
             if (VN_IS(lhsDTypeSkippedRefp, UnpackArrayDType)
-                || lowerAsFixedAggregate(lhsDTypeSkippedRefp)) {
+                && (VN_IS(srcDtp, DynArrayDType) || VN_IS(srcDtp, QueueDType))
+                && srcDtp->subDTypep()->skipRefp()->isIntegralOrPacked()
+                && lhsDTypeSkippedRefp->subDTypep()->skipRefp()->isIntegralOrPacked()) {
+                AstNodeExpr* const srcp = streamp->lhsp()->unlinkFrBack();
+                const int blockSize = static_cast<int>(
+                    std::min<uint32_t>(VN_AS(streamp->rhsp(), Const)->toUInt(), lwidth));
+                AstNodeExpr* const convertedp
+                    = new AstCvtArrayToArray{streamp->fileline(),
+                                             srcp,
+                                             lhsDTypeSkippedRefp,
+                                             VN_IS(streamp, StreamL),
+                                             blockSize,
+                                             lhsDTypeSkippedRefp->subDTypep()->width(),
+                                             srcDtp->subDTypep()->width()};
+                convertedp->didWidth(true);
+                streamp->replaceWith(convertedp);
+                VL_DO_DANGLING(pushDeletep(streamp), streamp);
+            } else if (VN_IS(lhsDTypeSkippedRefp, UnpackArrayDType)
+                       || lowerAsFixedAggregate(lhsDTypeSkippedRefp)) {
                 streamp->unlinkFrBack();
                 nodep->rhsp(
                     new AstCvtPackedToArray{streamp->fileline(), streamp, lhsDTypeSkippedRefp});
@@ -12598,6 +12644,10 @@ void V3Width::width(AstNetlist* nodep) {
         (void)rvisitor.mainAcceptEdit(nodep);
     }  // Destruct before checking
     V3Global::dumpCheckGlobalTree("width", 0, dumpTreeEitherLevel() >= 3);
+}
+void V3Width::widthAssertionInsides(AstNetlist* nodep) {
+    WidthVisitor visitor{false, false};
+    visitor.finishAssertionInsides(nodep);
 }
 //! Single node parameter propagation
 //! Smaller step... Only do a single node for parameter propagation

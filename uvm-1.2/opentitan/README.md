@@ -83,3 +83,13 @@ existing bin resolution as a parameter with the same value.
 git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/entropy-src-covergroup-constant.patch"
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" entropy_src_smoke
 ```
+
+The HMAC smoke uses the upstream scoreboard and C digest reference. Apply the
+DPI correction at the pinned OpenTitan revision. IEEE 1800 Annex H.12.4 leaves
+packed-element storage implementation-dependent. The patch reads the bytes
+through the canonical packed-bit accessor defined in H.12.5.
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/hmac-dpi-packed-elements.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" hmac_smoke
+```

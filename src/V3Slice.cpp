@@ -159,7 +159,13 @@ class SliceVisitor final : public VNVisitor {
         const AstUnpackArrayDType* const arrayp = VN_CAST(dtp, UnpackArrayDType);
         if (!arrayp) return false;
         if (VN_IS(stp, CvtPackedToArray)) return false;
+        if (VN_IS(stp, CvtArrayToArray)) return false;
         if (VN_IS(stp, CvtQueueToUnpack)) return false;
+        // Dynamic storage must perform its runtime bounds check for each element of the slice.
+        if (nodep->exists([](const AstSliceSel* selp) {
+                return VN_IS(selp->fromp()->dtypep()->skipRefp(), DynArrayDType);
+            }))
+            return false;
         if (VN_IS(stp, CReset)) return false;
 
         // Any isSc variables must be expanded regardless of --fno-slice. So must an array

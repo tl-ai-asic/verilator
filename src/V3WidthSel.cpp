@@ -390,7 +390,12 @@ class WidthSelVisitor final : public VNVisitor {
         int32_t msb = VN_AS(msbp, Const)->toSInt();
         int32_t lsb = VN_AS(lsbp, Const)->toSInt();
         const int32_t elem = (msb > lsb) ? (msb - lsb + 1) : (lsb - msb + 1);
-        if (VN_IS(ddtypep, UnpackArrayDType)) {
+        if (VN_IS(ddtypep, DynArrayDType)) {
+            AstSliceSel* const newp
+                = new AstSliceSel{nodep->fileline(), fromp, VNumRange{msb, lsb}};
+            nodep->replaceWith(newp);
+            VL_DO_DANGLING(pushDeletep(nodep), nodep);
+        } else if (VN_IS(ddtypep, UnpackArrayDType)) {
             // Slice extraction
             if (fromRange.elements() == elem
                 && fromRange.lo() == lsb) {  // Extracting whole of original array

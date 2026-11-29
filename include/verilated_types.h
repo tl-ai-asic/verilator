@@ -873,6 +873,34 @@ public:
 
     // Index of $, signed so $-relative indices do not wrap
     int32_t lastIndex() const { return static_cast<int32_t>(m_deque.size()) - 1; }
+    // A fixed-width slice of a SystemVerilog dynamic array.
+    template <std::size_t N_Out>
+    VlUnpacked<T_Value, N_Out> slice(int32_t loIdx) const {
+        VlUnpacked<T_Value, N_Out> out;
+        for (std::size_t i = 0; i < N_Out; ++i) out.m_storage[i] = at(loIdx + i);
+        return out;
+    }
+
+    template <std::size_t N_Out>
+    class SliceRef final {
+        VlQueue& m_queue;
+        const int32_t m_loIdx;
+
+    public:
+        SliceRef(VlQueue& queue, int32_t loIdx)
+            : m_queue{queue}
+            , m_loIdx{loIdx} {}
+        void operator=(const VlUnpacked<T_Value, N_Out>& src) const {
+            for (std::size_t i = 0; i < N_Out; ++i) {
+                m_queue.atWrite(m_loIdx + i) = src.m_storage[i];
+            }
+        }
+    };
+    template <std::size_t N_Out>
+    SliceRef<N_Out> sliceRef(int32_t loIdx) {
+        return SliceRef<N_Out>{*this, loIdx};
+    }
+
     // Return slice q[lsb:msb]
     VlQueue slice(int32_t lsb, int32_t msb) const {
         VlQueue out;

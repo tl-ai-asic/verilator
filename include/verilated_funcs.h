@@ -3140,6 +3140,34 @@ inline void VL_REVCOPY_Q(VlQueue<T_Dst>& q, const VlQueue<T_Src>& from, int lbit
     }
 }
 
+// A stream assigned to a fixed unpacked array is zero-padded on the right.
+template <typename T_Dst, typename T_Src, size_t N_Depth>
+inline void VL_STREAM_TO_FIXED(VlUnpacked<T_Dst, N_Depth>& dest, const VlQueue<T_Src>& from,
+                               int blockSize, int sourceBits, int destBits, const char* filenamep,
+                               int lineno) {
+    if (VL_UNLIKELY(static_cast<size_t>(from.size()) * sourceBits > N_Depth * destBits)) {
+        VL_FATAL_MT(filenamep, lineno, "", "Stream is wider than its fixed-size destination");
+    }
+    VlQueue<T_Dst> values;
+    if (blockSize) {
+        VL_REVCOPY_Q(values, from, blockSize, sourceBits, destBits);
+    } else {
+        VL_COPY_Q(values, from, 0, sourceBits, destBits);
+    }
+    const size_t count = values.size();
+    for (size_t i = 0; i < N_Depth; ++i) dest[i] = i < count ? values.at(i) : T_Dst{};
+}
+
+template <typename T_Dst, typename T_Src, size_t N_Depth, size_t N_MaxSize>
+inline typename std::enable_if<(N_MaxSize > 0)>::type
+VL_STREAM_TO_FIXED(VlUnpacked<T_Dst, N_Depth>& dest, const VlQueue<T_Src, N_MaxSize>& from,
+                   int blockSize, int sourceBits, int destBits, const char* filenamep,
+                   int lineno) {
+    VlQueue<T_Src> unbounded;
+    unbounded = from;
+    VL_STREAM_TO_FIXED(dest, unbounded, blockSize, sourceBits, destBits, filenamep, lineno);
+}
+
 // Reverse element order of an unpacked array in-place.
 // Used by emitter for descending-range arrays after VL_UNPACK_*.
 template <typename T_Value, std::size_t N_Depth>

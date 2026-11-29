@@ -762,7 +762,10 @@ public:
             if (unpackDtp && !unpackDtp->declRange().ascending()) reverseUnpack = true;
         } else if (const AstCvtArrayToArray* const castp
                    = VN_CAST(nodep->rhsp(), CvtArrayToArray)) {
-            if (castp->reverse()) {
+            if (unpackDtp) {
+                putns(castp, "VL_STREAM_TO_FIXED(");
+                reverseUnpack = !unpackDtp->declRange().ascending();
+            } else if (castp->reverse()) {
                 putns(castp, "VL_REVCOPY_Q(");
             } else {
                 putns(castp, "VL_COPY_Q(");
@@ -772,11 +775,17 @@ public:
             rhs = false;
             iterateAndNextConstNull(castp->fromp());
             puts(", ");
-            puts(cvtToStr(castp->blockSize()));
+            puts(cvtToStr(unpackDtp && !castp->reverse() ? 0 : castp->blockSize()));
             puts(", ");
             puts(cvtToStr(castp->srcElementBits()));
             puts(", ");
             puts(cvtToStr(castp->dstElementBits()));
+            if (unpackDtp) {
+                puts(", ");
+                putsQuoted(protect(castp->fileline()->filename()));
+                puts(", ");
+                puts(cvtToStr(castp->fileline()->lineno()));
+            }
         } else if (nodep->isWide() && !unpackDtp && VN_IS(nodep->lhsp(), VarRef)  //
                    && !VN_IS(nodep->rhsp(), CExpr)  //
                    && !VN_IS(nodep->rhsp(), CMethodHard)  //

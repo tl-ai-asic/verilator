@@ -62,11 +62,15 @@ public:
     void noInline(bool flag) { m_noInline = flag; }
 };
 
+using TaskCapturedVars = std::vector<std::pair<AstVarScope*, VAccess>>;
+
 class TaskFTaskVertex final : public TaskBaseVertex {
     VL_RTTI_IMPL(TaskFTaskVertex, TaskBaseVertex);
     // Every task gets a vertex, and we link tasks together based on funcrefs.
     AstNodeFTask* const m_nodep;
     AstCFunc* m_cFuncp = nullptr;  // Function created for this task
+    TaskCapturedVars m_captures;
+    bool m_noInlineByRef = false;  // A reference actual needs a C++ lvalue
     bool m_needsNonInlineCFunc = false;  // Needs CFunc for selected non-inlined call sites
 
 public:
@@ -79,6 +83,9 @@ public:
     string dotColor() const override { return pure() ? "black" : "red"; }
     AstCFunc* cFuncp() const { return m_cFuncp; }
     void cFuncp(AstCFunc* nodep) { m_cFuncp = nodep; }
+    TaskCapturedVars& captures() { return m_captures; }
+    bool noInlineByRef() const { return m_noInlineByRef; }
+    void noInlineByRef(bool flag) { m_noInlineByRef = flag; }
     bool needsNonInlineCFunc() const { return m_needsNonInlineCFunc; }
     void needsNonInlineCFunc(bool flag) { m_needsNonInlineCFunc = flag; }
 };
@@ -183,6 +190,9 @@ public:
     void ftaskCFuncp(AstNodeFTask* nodep, AstCFunc* cfuncp) {
         getFTaskVertex(nodep)->cFuncp(cfuncp);
     }
+    const TaskCapturedVars& captures(AstNodeFTask* nodep) {
+        return getFTaskVertex(nodep)->captures();
+    }
     // Returns pointer to node that makes the given FTask impure
     AstNode* checkImpure(AstNodeFTask* nodep) { return getFTaskVertex(nodep)->impureNode(); }
 
@@ -243,6 +253,56 @@ private:
         }
     }
 
+    // Turn external accesses of an ordinary function into explicit reference arguments.
+    // The scheduler then sees them when ordering each call and computing sensitivity.
+    void collectCaptures(TaskFTaskVertex* rootp) {
+        const AstNodeFTask* const funcp = rootp->nodep();
+        if (!rootp->noInlineByRef() || rootp->pure() || rootp->needsNonInlineCFunc()
+            || funcp->classMethod() || funcp->dpiImport() || funcp->dpiExport()
+            || funcp->taskPublic() || funcp->recursive() || !funcp->verilogFunction()) {
+            return;
+        }
+        TaskCapturedVars captures;
+        std::unordered_map<AstVarScope*, size_t> indices;
+        std::unordered_set<const TaskFTaskVertex*> visited;
+        std::vector<TaskFTaskVertex*> search{rootp};
+        while (!search.empty()) {
+            TaskFTaskVertex* const taskp = search.back();
+            search.pop_back();
+            if (!visited.emplace(taskp).second) continue;
+
+            bool valid = true;
+            if (AstNodeStmt* const stmtsp = taskp->nodep()->stmtsp()) {
+                stmtsp->foreachAndNext([&](AstVarRef* refp) {
+                    if (!valid) return;
+                    AstVar* const varp = refp->varp();
+                    if (varp->isParam() || varp->isXTemp() || varp->constPoolEntry()) return;
+                    V3GraphVertex* const ownerp = varp->user4u().toGraphVertex();
+                    if (ownerp == taskp || ownerp == rootp) return;
+                    if (taskp->nodep()->classMethod() && varp->isClassMember()) return;
+                    AstVarScope* const vscp = refp->varScopep();
+                    if (!vscp || varp->isForced() || varp->isClassMember()
+                        || (taskp != rootp && taskp->noInline())
+                        || (ownerp && ownerp->cast<TaskFTaskVertex>())) {
+                        valid = false;
+                        return;
+                    }
+                    const auto entry = indices.emplace(vscp, captures.size());
+                    if (entry.second) {
+                        captures.emplace_back(vscp, refp->access());
+                    } else if (captures[entry.first->second].second != refp->access()) {
+                        captures[entry.first->second].second = VAccess::READWRITE;
+                    }
+                });
+            }
+            if (!valid) return;
+            for (V3GraphEdge& edge : taskp->outEdges()) {
+                search.push_back(edge.top()->cast<TaskFTaskVertex>());
+            }
+        }
+        rootp->captures() = std::move(captures);
+    }
+
     // VISITORS
     void visit(AstScope* nodep) override {
         // Each FTask is unique per-scope, so AstNodeFTaskRefs do not need
@@ -287,6 +347,7 @@ private:
                     if ((portp->isRef() || portp->isConstRef()) && !VN_IS(pinp, VarRef)) {
                         UINFO(9, "No function inline due to ref " << pinp);
                         taskVtxp->noInline(true);
+                        taskVtxp->noInlineByRef(true);
                     }
                 }
             }
@@ -397,6 +458,10 @@ public:
         m_callGraph.removeRedundantEdgesSum(&TaskEdge::followAlwaysTrue);
         propagateImpureReason();
         decideInlining();
+        for (V3GraphVertex& vertex : m_callGraph.vertices()) {
+            if (TaskFTaskVertex* const taskp = vertex.cast<TaskFTaskVertex>())
+                collectCaptures(taskp);
+        }
         if (dumpGraphLevel()) m_callGraph.dumpDotFilePrefixed("task_call");
     }
     ~TaskStateVisitor() override = default;
@@ -902,6 +967,10 @@ class TaskVisitor final : public VNVisitor {
         }
 
         if (outvscp) ccallp->addArgsp(new AstVarRef{refp->fileline(), outvscp, VAccess::WRITE});
+
+        for (const auto& capture : m_statep->captures(refp->taskp())) {
+            ccallp->addArgsp(new AstVarRef{refp->fileline(), capture.first, capture.second});
+        }
 
         if (debug() >= 9) beginp->dumpTreeAndNext(cout, "-  nitask: ");
         return beginp;
@@ -2050,6 +2119,30 @@ class TaskVisitor final : public VNVisitor {
         }
     }
 
+    void bindCapturedVars(AstCFunc* cfuncp, const TaskCapturedVars& captures) {
+        if (captures.empty()) return;
+        std::unordered_map<const AstVarScope*, AstVarScope*> bindings;
+        for (const auto& capture : captures) {
+            AstVarScope* const vscp = capture.first;
+            AstVar* const argp
+                = new AstVar{cfuncp->fileline(), VVarType::BLOCKTEMP,
+                             "__Vcapture" + std::to_string(bindings.size()), vscp->dtypep()};
+            argp->direction(capture.second.isReadOnly() ? VDirection::CONSTREF : VDirection::REF);
+            argp->funcLocal(true);
+            argp->noCReset(true);
+            cfuncp->addArgsp(argp);
+            AstVarScope* const argvscp = new AstVarScope{argp->fileline(), cfuncp->scopep(), argp};
+            cfuncp->scopep()->addVarsp(argvscp);
+            bindings.emplace(vscp, argvscp);
+        }
+        cfuncp->foreach([&](AstVarRef* refp) {
+            const auto found = bindings.find(refp->varScopep());
+            if (found == bindings.end()) return;
+            refp->varScopep(found->second);
+            refp->varp(found->second->varp());
+        });
+    }
+
     bool isIfaceLocalImpure(AstNodeFTask* nodep, AstNode* impurep) {
         const AstScope* const scopep = m_statep->getScope(nodep);
         if (!TaskStateVisitor::isIfaceFTaskScope(scopep)) return false;
@@ -2271,7 +2364,8 @@ class TaskVisitor final : public VNVisitor {
             // or interface-local member access, which is not truly external).
             // Will likely not schedule correctly.
             // TODO: Why not if recursive? It will not work ...
-            if (noInline && !nodep->classMethod() && !nodep->recursive()) {
+            const TaskCapturedVars& captures = m_statep->captures(nodep);
+            if (noInline && captures.empty() && !nodep->classMethod() && !nodep->recursive()) {
                 if (AstNode* const impurep = m_statep->checkImpure(nodep)) {
                     if (!isIfaceLocalImpure(nodep, impurep)) {
                         nodep->v3warn(IMPURE, "Unsupported: External variable referenced by "
@@ -2299,6 +2393,7 @@ class TaskVisitor final : public VNVisitor {
                         m_statep->ftaskCFuncp(nodep, cfuncp);
                     }
                     iterateIntoFTask(clonedFuncp);  // Do the clone too
+                    bindCapturedVars(cfuncp, captures);
                 }
             }
 

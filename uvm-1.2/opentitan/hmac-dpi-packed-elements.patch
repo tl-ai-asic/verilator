@@ -1,0 +1,35 @@
+SPDX-FileCopyrightText: 2026 lowRISC contributors
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/hw/ip/hmac/dv/cryptoc_dpi/cryptoc_dpi.c b/hw/ip/hmac/dv/cryptoc_dpi/cryptoc_dpi.c
+index f4fcca1..f246cc1 100644
+--- a/hw/ip/hmac/dv/cryptoc_dpi/cryptoc_dpi.c
++++ b/hw/ip/hmac/dv/cryptoc_dpi/cryptoc_dpi.c
+@@ -32,21 +32,8 @@ static uint8_t *collect_bytes(const svOpenArrayHandle arg, uint64_t len) {
+   if (arr) {
+-    const svBitVecVal *ptr = (svBitVecVal *)svGetArrayPtr(arg);
+-    if (ptr) {
+-      // C-style layout
+-      for (uint64_t idx = 0u; idx < len; ++idx) {
+-        arr[idx] = (uint8_t)ptr[idx];
+-      }
+-    } else {
+-      // The implementation-independent way to access open arrays is to use the
+-      // SystemVerilog array bounds/indexes.
+-      const int high = svHigh(arg, 1);
+-      const int low = svLow(arg, 1);
+-
+-      printf("bounds [%d:%d]\n", high, low);
+-
+-      for (int idx = low; idx <= high; ++idx) {
+-        uint8_t *ptr = (uint8_t *)svGetArrElemPtr1(arg, idx);
+-        assert(ptr);
+-        arr[idx] = (uint8_t)*ptr;
+-      }
++    // Use the canonical representation for packed bit elements (IEEE 1800 H.12.5).
++    const int low = svLow(arg, 1);
++    for (uint64_t idx = 0u; idx < len; ++idx) {
++      svBitVecVal value;
++      svGetBitArrElem1VecVal(&value, arg, low + (int)idx);
++      arr[idx] = (uint8_t)value;
+     }

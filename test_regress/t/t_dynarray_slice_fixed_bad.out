@@ -1,0 +1,6 @@
+%Error: t/t_dynarray_slice_fixed_bad.v:8:26: Dynamic array slice must have ascending indices (IEEE 1800-2023 7.4.6)
+                                           : ... note: In instance 't'
+    8 |   initial reversed = data[2:1];
+      |                          ^
+        ... See the manual at https://verilator.org/verilator_doc.html?v=latest for more assistance.
+%Error: Exiting due to
