@@ -1272,9 +1272,9 @@ class RandomizeVisitor final : public VNVisitor {
     AstVar* createStdRandomGenerator(AstNodeModule* const modp) {
         auto it = m_stdMap.find(modp);
         if (it == m_stdMap.end()) {
-            AstVar* const stdgenp
-                = new AstVar{modp->fileline(), VVarType::MEMBER, "stdrand",
-                             modp->findBasicDType(VBasicDTypeKwd::RANDOM_STDGENERATOR)};
+            AstVar* const stdgenp = new AstVar{
+                modp->fileline(), VN_IS(modp, Class) ? VVarType::MEMBER : VVarType::MODULETEMP,
+                "__Vstdrand", modp->findBasicDType(VBasicDTypeKwd::RANDOM_STDGENERATOR)};
             stdgenp->fileline()->warnOff(V3ErrorCode::IMPURE, true);
             modp->addStmtsp(stdgenp);
             m_stdMap.emplace(modp, stdgenp);

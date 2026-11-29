@@ -4553,7 +4553,24 @@ class WidthVisitor final : public VNVisitor {
         //  x dist {a :/ p, b :/ q} --> (p > 0 && x == a) || (q > 0 && x == b)
         // (only outside constraints; inside constraints V3Randomize handles weighted selection)
         userIterateAndNext(nodep->exprp(), WidthVP{CONTEXT_DET, PRELIM}.p());
-        for (AstNode* const itemp : nodep->itemspList()) {
+        AstNodeExpr* const exprp = nodep->exprp();
+        for (AstDistItem* const itemp : nodep->itemspList()) {
+            if (AstInsideRange* const rangep = VN_CAST(itemp->rangep(), InsideRange)) {
+                // An open distribution bound denotes the endpoint of the expression's domain.
+                // Resolve it before context sizing so a wider literal cannot change that domain.
+                for (AstNodeExpr* const boundp : {rangep->lhsp(), rangep->rhsp()}) {
+                    if (!VN_IS(boundp, Unbounded)
+                        || !exprp->dtypep()->skipRefp()->isIntegralOrPacked())
+                        continue;
+                    const bool upper = boundp == rangep->rhsp();
+                    V3Number limit{boundp, exprp->width()};
+                    if (upper) limit.setAllBits1();
+                    if (exprp->isSigned()) limit.setBit(exprp->width() - 1, !upper);
+                    limit.isSigned(exprp->isSigned());
+                    boundp->replaceWith(new AstConst{boundp->fileline(), limit});
+                    VL_DO_DANGLING(boundp->deleteTree(), boundp);
+                }
+            }
             VL_DO_DANGLING(userIterate(itemp, WidthVP{CONTEXT_DET, PRELIM}.p()), itemp);
         }
 
