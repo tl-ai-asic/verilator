@@ -567,18 +567,23 @@ class AstBind final : public AstNode {
     // Children: CELL
     // @astgen op1 := targetp : AstNode
     // @astgen op2 := cellsp : List[AstNode]
-    string m_name;  // Binding to name
+    const std::string m_targetModule;  // Explicit module/interface type for an instance list
 public:
-    AstBind(FileLine* fl, AstNode* targetp, AstNode* cellsp)
-        : ASTGEN_SUPER_Bind(fl) {
+    AstBind(FileLine* fl, AstNode* targetp, AstNode* cellsp, const std::string& targetModule = "")
+        : ASTGEN_SUPER_Bind(fl)
+        , m_targetModule{targetModule} {
         UASSERT_OBJ(VN_IS(cellsp, Cell), cellsp, "Only instances allowed to be bound");
         this->targetp(targetp);
         addCellsp(cellsp);
     }
     ASTGEN_MEMBERS_AstBind;
+    void dump(std::ostream& str) const override;
+    void dumpJson(std::ostream& str) const override;
+    bool isSame(const AstNode* samep) const override {
+        return targetModule() == VN_AS(samep, Bind)->targetModule();
+    }
     // ACCESSORS
-    string name() const override VL_MT_STABLE { return m_name; }  // * = Bind Target name
-    void name(const string& name) override { m_name = name; }
+    const std::string& targetModule() const { return m_targetModule; }
 };
 class AstCFunc final : public AstNode {
     // C++ function

@@ -10,6 +10,7 @@
     "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
     "dma_generic_smoke": {"ip": "dma"},
     "dma_handshake_smoke": {"ip": "dma"},
+    "entropy_src_smoke": {"ip": "entropy_src", "test_class": "entropy_src_smoke_test", "build_opts": ["+define+RNG_BUS_WIDTH=4", "+define+RNG_BUS_BIT_SEL_WIDTH=2", "+define+DISTR_FIFO_DEPTH=3"], "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "i2c_host_smoke": {"ip": "i2c", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "i3c_csr_hw_reset": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
     "i3c_csr_rw": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},

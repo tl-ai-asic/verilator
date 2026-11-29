@@ -17,6 +17,14 @@ interface BusTyped #(
   T data;
 endinterface
 
+interface BusDependent #(parameter int W = 32, parameter int X = W);
+  logic [X-1:0] data;
+endinterface
+
+class Slot #(type T = int);
+  static T value;
+endclass
+
 typedef struct packed {logic x;} my_logic_t;
 
 module t;
@@ -32,7 +40,16 @@ module t;
   BusTyped #(my_logic_t) intf3 ();
   virtual BusTyped #(my_logic_t) vintf3 = intf3;
 
+  BusDependent #(7) dependent ();
+  typedef Slot #(virtual BusDependent #(.W(7))) DependentSlot;
+  typedef Slot #(virtual BusDependent #(7, 7)) ExplicitSlot;
+
   initial begin
+    DependentSlot::value = dependent;
+    dependent.data = 7'h65;
+    if (ExplicitSlot::value == null) $stop;
+    if (ExplicitSlot::value.data != 7'h65) $stop;
+
     intf1.data = '1;
     if (vintf1.data != 6'b111111) $stop;
     if (vintf1.X != 3) $stop;

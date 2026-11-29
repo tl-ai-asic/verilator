@@ -1,0 +1,14 @@
+SPDX-FileCopyrightText: 2026 lowRISC contributors
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/hw/ip/entropy_src/dv/cov/entropy_src_cov_if.sv b/hw/ip/entropy_src/dv/cov/entropy_src_cov_if.sv
+index 463e741..87f667c 100644
+--- a/hw/ip/entropy_src/dv/cov/entropy_src_cov_if.sv
++++ b/hw/ip/entropy_src/dv/cov/entropy_src_cov_if.sv
+@@ -26,5 +26,5 @@ interface entropy_src_cov_if
+
+   // Resolution to use when converting real sigma values to integers for binning
+-  real sigma_res = 0.5;
++  localparam real sigma_res = 0.5;
+
+   assign en_intg_cov_loc = en_full_cov | en_intg_cov;

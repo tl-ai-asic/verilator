@@ -835,6 +835,14 @@ void AstBegin::dumpJson(std::ostream& str) const {
     dumpJsonBoolFuncIf(str, implied);
     dumpJsonGen(str);
 }
+void AstBind::dump(std::ostream& str) const {
+    Super::dump(str);
+    if (!targetModule().empty()) str << " targetModule=" << prettyNameQ(targetModule());
+}
+void AstBind::dumpJson(std::ostream& str) const {
+    if (!targetModule().empty()) dumpJsonStrFunc(str, targetModule);
+    dumpJsonGen(str);
+}
 const char* AstCAwait::broken() const {
     if (const AstCMethodHard* const methodp = VN_CAST(exprp(), CMethodHard)) {
         BROKEN_RTN(!methodp->method().isAwaitable());

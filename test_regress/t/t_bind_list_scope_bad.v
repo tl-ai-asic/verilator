@@ -1,0 +1,14 @@
+// DESCRIPTION: Verilator: Verilog Test module
+// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-License-Identifier: CC0-1.0
+
+module component;
+endmodule
+
+module checker_module;
+endmodule
+
+module t;
+  component inst();
+  bind t.inst : inst checker_module invalid_scope();
+endmodule

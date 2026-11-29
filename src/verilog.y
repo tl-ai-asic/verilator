@@ -2815,12 +2815,26 @@ bind_directive<nodep>:          // ==IEEE: bind_directive + bind_target_scope
                 yBIND bind_target_instance bind_instantiation
                         { $$ = new AstBind{$<fl>2, $2, $3}; }
         |       yBIND bind_target_instance/*scope*/ ':' bind_target_instance_list bind_instantiation
-                        { $$ = nullptr; BBUNSUP($1, "Unsupported: Bind with instance list"); DEL($5); }
+                        { $$ = nullptr;
+                          if (const AstParseRef* const scopep = VN_CAST($2, ParseRef)) {
+                              for (AstNode* targetp = $4; targetp;) {
+                                  AstNode* const nextp = targetp->nextp();
+                                  if (targetp->backp()) targetp->unlinkFrBack();
+                                  AstNode* const cellsp = nextp ? $5->cloneTree(true) : $5;
+                                  $$ = addNextNull($$, new AstBind{$1, targetp, cellsp, scopep->name()});
+                                  targetp = nextp;
+                              }
+                          } else {
+                              $2->v3error("Bind target scope must be a module or interface name"
+                                          " (IEEE 1800-2023 23.11)");
+                              DEL($4); DEL($5);
+                          }
+                          DEL($2); }
         ;
 
-bind_target_instance_list:      // ==IEEE: bind_target_instance_list
-                bind_target_instance                    { }
-        |       bind_target_instance_list ',' bind_target_instance      { }
+bind_target_instance_list<nodep>:  // ==IEEE: bind_target_instance_list
+                bind_target_instance                    { $$ = $1; }
+        |       bind_target_instance_list ',' bind_target_instance  { $$ = addNextNull($1, $3); }
         ;
 
 bind_target_instance<nodep>:    // ==IEEE: bind_target_instance

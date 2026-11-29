@@ -10,16 +10,25 @@
 // verilog_format: on
 
 module t;
+  int total;
 
   // Identifiers are relative to bind target
   bind moda: t.u_a1, t.u_a2 mycheck #(.CHECK('h90)) u_check ();
 
   moda #(.VAL('h10)) u_a1 ();
   moda #(.VAL('h20)) u_a2 ();
+  moda #(.VAL('h20)) u_a3 ();
+
+  // A separate unqualified instance list resolves in the declaring module.
+  bind moda : u_a2, u_a3 mycheck #(.CHECK('h30)) u_extra ();
 
   initial begin
+    #1;
     `checkh(u_a1.u_check.CHECK, 'h90);
     `checkh(u_a2.u_check.CHECK, 'h90);
+    `checkh(u_a2.u_extra.CHECK, 'h30);
+    `checkh(u_a3.u_extra.CHECK, 'h30);
+    `checkh(total, 4);
     $write("*-* All Finished *-*\n");
     $finish;
   end
@@ -38,4 +47,5 @@ endmodule
 
 module mycheck;
   parameter CHECK = 0;
+  initial t.total++;
 endmodule

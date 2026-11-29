@@ -1,0 +1,5 @@
+%Error: t/t_bind_list_type_bad.v:13:25: Bound instance must have the specified module or interface type (IEEE 1800-2023 23.11): 'checker_module'
+   13 |   bind checker_module : inst checker_module mismatched();
+      |                         ^~~~
+        ... See the manual at https://verilator.org/verilator_doc.html?v=latest for more assistance.
+%Error: Exiting due to

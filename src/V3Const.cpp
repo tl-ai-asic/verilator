@@ -3002,6 +3002,7 @@ class ConstVisitor final : public VNVisitor {
         // Run it - may be unoptimizable due to large for loop, etc
         simvis.mainParamEmulate(nodep);
         if (!simvis.optimizable()) {
+            if (!m_required) return;
             const AstNode* errorp = simvis.whyNotNodep();
             if (!errorp) errorp = nodep;
             nodep->v3error("Expecting expression to be constant, but can't determine constant for "

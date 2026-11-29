@@ -1,0 +1,5 @@
+%Error: t/t_bind_list_scope_bad.v:13:9: Bind target scope must be a module or interface name (IEEE 1800-2023 23.11)
+   13 |   bind t.inst : inst checker_module invalid_scope();
+      |         ^
+        ... See the manual at https://verilator.org/verilator_doc.html?v=latest for more assistance.
+%Error: Exiting due to

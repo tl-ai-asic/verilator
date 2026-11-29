@@ -448,22 +448,48 @@ class LinkCellsVisitor final : public VNVisitor {
         cellEdge(vertex(parentp), vertex(modp), 1, false, cellp);
         return modp;
     }
-    static AstCell* findBindCell(AstNodeModule* modp, const std::string& name) {
-        for (AstNode* const stmtp : modp->stmtspList()) {
-            if (VN_IS(stmtp, Cell) && stmtp->name() == name) return VN_AS(stmtp, Cell);
+    static void findBindScope(AstNode* stmtsp, const std::string& name, AstNode*& matchp,
+                              bool& ambiguous) {
+        for (AstNode* stmtp = stmtsp; stmtp; stmtp = stmtp->nextp()) {
+            if (const AstGenIf* const ifp = VN_CAST(stmtp, GenIf)) {
+                findBindScope(ifp->thensp(), name, matchp, ambiguous);
+                findBindScope(ifp->elsesp(), name, matchp, ambiguous);
+            } else if (const AstGenCase* const casep = VN_CAST(stmtp, GenCase)) {
+                for (const AstGenCaseItem* const itemp : casep->itemspList()) {
+                    findBindScope(itemp->itemsp(), name, matchp, ambiguous);
+                }
+            } else if ((VN_IS(stmtp, Cell) || VN_IS(stmtp, GenBlock)) && stmtp->name() == name) {
+                ambiguous |= matchp != nullptr;
+                matchp = stmtp;
+            }
         }
-        return nullptr;
+    }
+    static AstNode* findUniqueBindScope(AstNode* stmtsp, const std::string& name) {
+        AstNode* matchp = nullptr;
+        bool ambiguous = false;
+        findBindScope(stmtsp, name, matchp, ambiguous);
+        return ambiguous ? nullptr : matchp;
     }
     AstNodeModule* instanceBindTarget(const InstanceBind& bind) {
         AstNodeModule* modp = bind.rootp;
+        if (bind.path.empty()) return modp;
+        AstNode* stmtsp = modp->stmtsp();
         for (auto it = bind.path.rbegin(); it != bind.path.rend(); ++it) {
-            AstCell* const cellp = findBindCell(modp, *it);
+            AstNode* const scopep = findUniqueBindScope(stmtsp, *it);
+            if (const AstGenBlock* const blockp = VN_CAST(scopep, GenBlock)) {
+                if (blockp->genforp()) return nullptr;
+                stmtsp = blockp->itemsp();
+                continue;
+            }
+            AstCell* const cellp = VN_CAST(scopep, Cell);
             if (!cellp || cellp->rangep() || !cellp->modp() || cellp->modp()->recursive()) {
                 return nullptr;
             }
             modp = specializeBindPath(modp, cellp);
+            stmtsp = modp->stmtsp();
+            if (std::next(it) == bind.path.rend()) return modp;
         }
-        return modp;
+        return nullptr;
     }
     void attachBind(AstNodeModule* modp, AstBind* bindp) {
         if (modp && !modp->verilatorLib()) {
@@ -516,7 +542,7 @@ class LinkCellsVisitor final : public VNVisitor {
         if (!m_instanceBinds.empty()) {
             // Apply a module's local binds before a parent specializes that module.
             for (InstanceBind& bind : m_instanceBinds) {
-                if (findBindCell(bind.rootp, bind.path.back())) continue;
+                if (findUniqueBindScope(bind.rootp->stmtsp(), bind.path.back())) continue;
                 AstNodeModule* const modp = findModuleSym(bind.path.back(), bind.rootp->libname());
                 if (modp
                     && (modp == bind.rootp || vertex(modp) == m_topVertexp
@@ -536,6 +562,13 @@ class LinkCellsVisitor final : public VNVisitor {
                 if (!targetp) {
                     bindp->targetp()->v3warn(E_UNSUPPORTED,
                                              "Unsupported: bind with dotted bind_target_scope");
+                }
+                if (targetp && !bindp->targetModule().empty()
+                    && targetp->origName() != bindp->targetModule()) {
+                    bindp->targetp()->v3error(
+                        "Bound instance must have the specified module or interface type"
+                        " (IEEE 1800-2023 23.11): "
+                        << AstNode::prettyNameQ(bindp->targetModule()));
                 }
                 attachBind(targetp, bindp);
             }
@@ -712,6 +745,12 @@ class LinkCellsVisitor final : public VNVisitor {
             return;
         }
         const std::string name = targetp->name();
+        if (!nodep->targetModule().empty()
+            || (nodep->aboveLoopp() == m_modp && !findModuleSym(name, m_modp->libname())
+                && VN_IS(findUniqueBindScope(m_modp->stmtsp(), name), Cell))) {
+            m_instanceBinds.push_back({m_modp, nodep->unlinkFrBack(), {name}});
+            return;
+        }
 
         AstNodeModule* const modp = resolveModule(nodep, name, m_modp->libname());
         attachBind(modp, nodep->unlinkFrBack());

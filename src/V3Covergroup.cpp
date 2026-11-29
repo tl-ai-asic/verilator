@@ -4851,6 +4851,18 @@ public:
 
 void V3Covergroup::covergroup(AstNetlist* nodep) {
     UINFO(4, __FUNCTION__ << ": ");
+    // Evaluating constant functions needs AST scratch slots used by the coverage visitor.
+    nodep->foreach([](AstCoverBin* const binp) {
+        for (AstNode* const rangep : binp->rangespList()) {
+            if (const AstInsideRange* const insidep = VN_CAST(rangep, InsideRange)) {
+                for (AstNodeExpr* const boundp : {insidep->lhsp(), insidep->rhsp()}) {
+                    if (boundp->exists([](const AstFuncRef*) { return true; })) {
+                        V3Const::constifyParamsNoWarnEdit(boundp);
+                    }
+                }
+            }
+        }
+    });
     const CovergroupAssignValidVisitor validVisitor{nodep};
     if (!validVisitor.valid()) V3Error::abortIfErrors();
     {  // Destruct before checking

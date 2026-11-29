@@ -71,3 +71,15 @@ device sequences with the transaction scoreboard enabled.
 ```sh
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" tlul_xbar_peri_smoke
 ```
+
+The entropy-source smoke uses the upstream `entropy_src_smoke_test` and reads
+one seed through the entropy-data register at seed 1. The scoreboard checks
+the transfer. Apply the coverage-bin correction at the pinned OpenTitan
+revision. IEEE 1800-2017 section 19.5 prohibits a coverage-bin function from
+reading a nonconstant variable outside its local scope. The patch declares the
+existing bin resolution as a parameter with the same value.
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/entropy-src-covergroup-constant.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" entropy_src_smoke
+```
