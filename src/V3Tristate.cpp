@@ -464,9 +464,9 @@ class TristateVisitor final : public TristateBaseVisitor {
     const VNUser4InUse m_inuser4;
 
     struct StrengthPorts final {
-        VStrength m_strength;
-        AstVar* m_valuep;
-        AstVar* m_enablep;
+        VStrength m_strength;  // Resolved group drive strength
+        AstVar* m_valuep;  // Driven bits exported to the parent
+        AstVar* m_enablep;  // Per-bit enables for this group
     };
 
     struct AuxAstVar final {
