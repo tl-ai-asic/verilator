@@ -43,3 +43,15 @@ git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/spi-array-casts.patch"
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_device_flash_mode_1r1w
 python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" spi_device_flash_mode_2p
 ```
+
+The I2C host smoke runs mixed read and write transactions with the scoreboard
+enabled. Apply the I2C corrections at the pinned OpenTitan revision. Two
+covergroup sample inputs share names with the built-in `start` and `stop`
+methods. A target-mode sequence also passes a string as an assertion scope.
+The patch renames the inputs and resolves the same assertion in module scope
+when that sequence requests it.
+
+```sh
+git -C "$OPENTITAN" apply "$PWD/uvm-1.2/opentitan/i2c-coverage-and-assertion.patch"
+python3 uvm-1.2/opentitan/run.py --opentitan "$OPENTITAN" i2c_host_smoke
+```

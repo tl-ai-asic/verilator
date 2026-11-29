@@ -10,6 +10,7 @@
     "cheriot_mem_sys_smoke": {"ip": "cheriot_mem_sys"},
     "dma_generic_smoke": {"ip": "dma"},
     "dma_handshake_smoke": {"ip": "dma"},
+    "i2c_host_smoke": {"ip": "i2c", "run_opts": ["+cdc_instrumentation_enabled=1"]},
     "i3c_csr_hw_reset": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_hw_reset"]},
     "i3c_csr_rw": {"ip": "i3c", "sequence": "i3c_common_vseq", "run_opts": ["+en_scb=0", "+csr_rw"]},
     "mbx_csr_hw_reset": {"ip": "mbx", "sequence": "mbx_common_vseq", "run_opts": ["+cdc_instrumentation_enabled=1", "+en_scb=0", "+csr_hw_reset"]},

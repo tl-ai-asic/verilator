@@ -9163,6 +9163,11 @@ class WidthVisitor final : public VNVisitor {
                     pinp = newp;
                 }
                 const AstNodeDType* const pinDTypep = pinp->dtypep()->skipRefToEnump();
+                // Binding an associative element by reference creates the entry, even if
+                // the formal only reads it (IEEE 1800-2023 7.8.7).
+                if (portp->isConstRef() && VN_IS(pinp, AssocSel)) {
+                    V3LinkLValue::linkLValueSet(pinp, VAccess::READWRITE);
+                }
                 const AstIfaceRefDType* const portIfacep
                     = VN_CAST(portDTypep->elemDTypep(true), IfaceRefDType);
                 const VCastable ifaceCastable

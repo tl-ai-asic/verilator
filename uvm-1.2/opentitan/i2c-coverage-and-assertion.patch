@@ -1,0 +1,140 @@
+SPDX-FileCopyrightText: 2026 lowRISC contributors
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/hw/ip/i2c/dv/env/i2c_env_cov.sv b/hw/ip/i2c/dv/env/i2c_env_cov.sv
+index c39a948..5094da3 100644
+--- a/hw/ip/i2c/dv/env/i2c_env_cov.sv
++++ b/hw/ip/i2c/dv/env/i2c_env_cov.sv
+@@ -183,7 +183,7 @@ endgroup : i2c_scl_sda_override_cg
+ // packets in the FIFO. Each entry in the 'format FIFO' may part of a larger
+ // transaction, chained together by using the RCONT bit.
+ covergroup i2c_fmt_fifo_cg
+-with function sample(bit[7:0] fbyte, bit start, bit stop, bit read, bit rcont, bit nakok,
++with function sample(bit[7:0] fbyte, bit fmt_start, bit fmt_stop, bit read, bit rcont, bit nakok,
+                      bit ack_int_recv);
+   option.per_instance = 1;
+
+@@ -194,8 +194,8 @@ with function sample(bit[7:0] fbyte, bit start, bit stop, bit read, bit rcont, b
+     bins high     = {[8'd201: 8'd254]};
+     bins all_ones = {8'hFF};
+   }
+-  cp_start : coverpoint start;
+-  cp_stop  : coverpoint stop;
++  cp_start : coverpoint fmt_start;
++  cp_stop  : coverpoint fmt_stop;
+   cp_read  : coverpoint read;
+   cp_rcont : coverpoint rcont;
+   cp_nakok : coverpoint nakok;
+@@ -204,32 +204,32 @@ with function sample(bit[7:0] fbyte, bit start, bit stop, bit read, bit rcont, b
+     bins nack = {1'b0};
+   }
+   cp_fbyte_X_start_X_stop_X_read_X_rcont_X_nakok_X_ack :
+-    cross cp_fbyte, start, stop, read, rcont, nakok, cp_ack
++    cross cp_fbyte, fmt_start, fmt_stop, read, rcont, nakok, cp_ack
+   {
+-    bins data_byte = binsof(start) intersect {0} &&
+-                     binsof(stop) intersect {0} &&
++    bins data_byte = binsof(fmt_start) intersect {0} &&
++                     binsof(fmt_stop) intersect {0} &&
+                      binsof(read) intersect {0} &&
+                      binsof(rcont) intersect {0} &&
+                      binsof(nakok) intersect {0};
+-    bins write_address_byte = binsof(start) intersect {1} &&
++    bins write_address_byte = binsof(fmt_start) intersect {1} &&
+                               binsof(read) intersect {0};
+-    bins read_address_byte = binsof(start) intersect {1} &&
++    bins read_address_byte = binsof(fmt_start) intersect {1} &&
+                              binsof(read) intersect {1};
+     bins read_with_ack = binsof(read) intersect {1} &&
+                          binsof(rcont) intersect {1};
+     bins read_with_nack = binsof(read) intersect {1} &&
+                           binsof(rcont) intersect {0};
+-    bins stop_byte = binsof(stop) intersect {1};
+-    bins stop_after_start = binsof(stop) intersect {1} &&
+-                            binsof(start) intersect {1};
+-    bins write_address_byte_nak = binsof(start) intersect {1} &&
++    bins stop_byte = binsof(fmt_stop) intersect {1};
++    bins stop_after_start = binsof(fmt_stop) intersect {1} &&
++                            binsof(fmt_start) intersect {1};
++    bins write_address_byte_nak = binsof(fmt_start) intersect {1} &&
+                                   binsof(cp_ack) intersect {0};
+     bins data_byte_nack = binsof(cp_ack) intersect {0};
+-    bins stop_byte_nack = binsof(stop) intersect {1} &&
++    bins stop_byte_nack = binsof(fmt_stop) intersect {1} &&
+                           binsof(cp_ack) intersect {0};
+     bins nakok_byte_nack = binsof(nakok) intersect {1} &&
+                            binsof(cp_ack) intersect {0};
+-    bins nakok_addr_byte_nack = binsof(start) intersect {1} &&
++    bins nakok_addr_byte_nack = binsof(fmt_start) intersect {1} &&
+                                 binsof(nakok) intersect {1} &&
+                                 binsof(cp_ack) intersect {0};
+   }
+diff --git a/hw/ip/i2c/dv/env/i2c_scoreboard.sv b/hw/ip/i2c/dv/env/i2c_scoreboard.sv
+index f11374c..69efeb2 100644
+--- a/hw/ip/i2c/dv/env/i2c_scoreboard.sv
++++ b/hw/ip/i2c/dv/env/i2c_scoreboard.sv
+@@ -438,8 +438,8 @@ class i2c_scoreboard extends cip_base_scoreboard #(
+     `uvm_info(`gfn, fmt_data.sprint(), UVM_DEBUG)
+     cov.fmt_fifo_cg.sample(
+       .fbyte(fmt_data.fbyte),
+-      .start(fmt_data.start),
+-      .stop(fmt_data.stop),
++      .fmt_start(fmt_data.start),
++      .fmt_stop(fmt_data.stop),
+       .read(fmt_data.read),
+       .rcont(fmt_data.rcont),
+       .nakok(fmt_data.nakok),
+@@ -452,8 +452,8 @@ class i2c_scoreboard extends cip_base_scoreboard #(
+       foreach(dut_trn.data_q[i]) begin
+         fmt_data = fmt_fifo_data_q.pop_front();
+         cov.fmt_fifo_cg.sample(
+-          .start(fmt_data.start),
+-          .stop(fmt_data.stop),
++          .fmt_start(fmt_data.start),
++          .fmt_stop(fmt_data.stop),
+           .read(fmt_data.read),
+           .rcont(fmt_data.rcont),
+           .nakok(fmt_data.nakok),
+diff --git a/hw/ip/i2c/dv/env/seq_lib/i2c_target_nack_acqfull_addr_vseq.sv b/hw/ip/i2c/dv/env/seq_lib/i2c_target_nack_acqfull_addr_vseq.sv
+index c526942..96da3ee 100644
+--- a/hw/ip/i2c/dv/env/seq_lib/i2c_target_nack_acqfull_addr_vseq.sv
++++ b/hw/ip/i2c/dv/env/seq_lib/i2c_target_nack_acqfull_addr_vseq.sv
+@@ -43,6 +43,7 @@ class i2c_target_nack_acqfull_addr_vseq extends i2c_target_nack_acqfull_vseq;
+   }
+
+   virtual task pre_start();
++    uvm_event disable_acq_stable = uvm_event_pool::get_global("i2c_disable_acq_stable");
+     super.pre_start();
+
+     stim_cnt_limit = stim_cnt_limit_local;
+@@ -56,7 +57,7 @@ class i2c_target_nack_acqfull_addr_vseq extends i2c_target_nack_acqfull_vseq;
+     // Target-FSM is stretching while awaiting space in the fifo.
+     // If the stretch-timeout expires, the pending wvalid then de-asserts,
+     // causing the assertion to fail.
+-    $assertoff(0, "tb.dut.i2c_core.u_fifos.AcqWriteStableBeforeHandshake_A");
++    disable_acq_stable.trigger();
+
+   endtask: pre_start
+
+diff --git a/hw/ip/i2c/dv/tb/tb.sv b/hw/ip/i2c/dv/tb/tb.sv
+index 7c86463..7bb3f30 100644
+--- a/hw/ip/i2c/dv/tb/tb.sv
++++ b/hw/ip/i2c/dv/tb/tb.sv
+@@ -133,7 +133,17 @@ module tb;
+   assign interrupts[UnexpStop]      = intr_unexp_stop;
+   assign interrupts[HostTimeout]    = intr_host_timeout;
+
++  // Resolve the assertion in module scope and apply the sequence's request synchronously.
++  class disable_acq_stable_cb extends uvm_event_callback;
++    virtual function void post_trigger(uvm_event e, uvm_object data);
++      $assertoff(0, dut.i2c_core.u_fifos.AcqWriteStableBeforeHandshake_A);
++    endfunction
++  endclass
++
+   initial begin
++    disable_acq_stable_cb cb = new();
++    uvm_event disable_acq_stable = uvm_event_pool::get_global("i2c_disable_acq_stable");
++    disable_acq_stable.add_callback(cb);
+     // drive clk and rst_n from clk_if
+     clk_rst_if.set_active();
+     uvm_config_db#(virtual clk_rst_if)::set(null, "*.env", "clk_rst_vif", clk_rst_if);
