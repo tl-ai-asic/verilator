@@ -1,5 +1,5 @@
 // DESCRIPTION: Verilator: A virtual interface variable is not a hierarchical assertion scope
-// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-FileCopyrightText: 2026 Wilson Snyder
 // SPDX-License-Identifier: CC0-1.0
 
 interface unit_if;

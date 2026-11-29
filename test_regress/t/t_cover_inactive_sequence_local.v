@@ -1,5 +1,5 @@
 // DESCRIPTION: Verilator: Passive coverage with sequence-local variables
-// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-FileCopyrightText: 2026 Wilson Snyder
 // SPDX-License-Identifier: CC0-1.0
 module t;
   bit clk, data;

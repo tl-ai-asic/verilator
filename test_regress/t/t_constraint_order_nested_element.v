@@ -1,5 +1,5 @@
 // DESCRIPTION: Verilator: Solve ordering on multidimensional object arrays
-// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-FileCopyrightText: 2026 Wilson Snyder
 // SPDX-License-Identifier: CC0-1.0
 
 class Cell;

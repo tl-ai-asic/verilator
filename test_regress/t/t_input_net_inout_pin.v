@@ -1,5 +1,5 @@
 // DESCRIPTION: Verilator: Connect a net input to a nested inout port
-// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-FileCopyrightText: 2026 Wilson Snyder
 // SPDX-License-Identifier: CC0-1.0
 
 interface probe_if (

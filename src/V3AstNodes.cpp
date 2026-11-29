@@ -638,21 +638,6 @@ AstAssertCtl::AstAssertCtl(FileLine* fl, AstNodeExpr* controlTypep, AstNodeExpr*
     this->directiveTypesp(directiveTypep);
     setScopeArgs(levelp, itemsp);
 }
-void AstAssertCtl::setScopeArgs(AstNodeExpr* levelp, AstNodeExpr* itemsp) {
-    if (!itemsp) {
-        if (levelp) levelp->deleteTree();
-        return;
-    }
-    v3Global.setHasScopedAssertCtl();
-    addScopeArgsp(levelp ? levelp : new AstConst{fileline(), 0});
-    while (itemsp) {
-        AstNodeExpr* const nextp = VN_AS(itemsp->nextp(), NodeExpr);
-        if (nextp) nextp->unlinkFrBackWithNext();
-        addScopeArgsp(
-            new AstDot{fileline(), false, itemsp, new AstParseRef{fileline(), scopeMarker()}});
-        itemsp = nextp;
-    }
-}
 void AstAssertCtl::dump(std::ostream& str) const {
     Super::dump(str);
     if (ctlType() != VAssertCtlType::_TO_BE_EVALUATED) {
@@ -668,6 +653,21 @@ void AstAssertCtl::dumpJson(std::ostream& str) const {
         dumpJsonStr(str, "directiveTypes", directiveTypes().ascii());
     }
     dumpJsonGen(str);
+}
+void AstAssertCtl::setScopeArgs(AstNodeExpr* levelp, AstNodeExpr* itemsp) {
+    if (!itemsp) {
+        if (levelp) levelp->deleteTree();
+        return;
+    }
+    v3Global.setHasScopedAssertCtl();
+    addScopeArgsp(levelp ? levelp : new AstConst{fileline(), 0});
+    while (itemsp) {
+        AstNodeExpr* const nextp = VN_AS(itemsp->nextp(), NodeExpr);
+        if (nextp) nextp->unlinkFrBackWithNext();
+        addScopeArgsp(
+            new AstDot{fileline(), false, itemsp, new AstParseRef{fileline(), scopeMarker()}});
+        itemsp = nextp;
+    }
 }
 void AstAssignW::dump(std::ostream& str) const {
     Super::dump(str);
@@ -4138,6 +4138,7 @@ bool AstScope::sameNode(const AstNode* samep) const {
 }
 void AstScopeName::dump(std::ostream& str) const {
     Super::dump(str);
+    if (assertCtl()) str << " [ASSERTCTL]";
     if (dpiExport()) str << " [DPIEX]";
     if (forFormat()) str << " [FMT]";
     if (selfRelative()) str << " [SELFREL]";
@@ -4145,6 +4146,7 @@ void AstScopeName::dump(std::ostream& str) const {
     str << " scopeEntr=\"" << m_scopeEntr << "\"";
 }
 void AstScopeName::dumpJson(std::ostream& str) const {
+    dumpJsonBoolFuncIf(str, assertCtl);
     dumpJsonBoolFuncIf(str, dpiExport);
     dumpJsonBoolFuncIf(str, forFormat);
     dumpJsonBoolFuncIf(str, selfRelative);

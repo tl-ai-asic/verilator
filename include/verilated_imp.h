@@ -203,7 +203,8 @@ class VerilatedContextImpData final {
     friend class VerilatedContextImp;
 
 protected:
-    mutable VerilatedMutex m_assertMutex;
+    mutable VerilatedMutex m_assertMutex;  // Protect assertion scope registration and updates
+    // Per-model assertion state, keyed by elaborated scope slot
     std::map<const VerilatedSyms*, std::map<unsigned, VerilatedContext::AssertState>>
         m_assertScopes VL_GUARDED_BY(m_assertMutex);
 

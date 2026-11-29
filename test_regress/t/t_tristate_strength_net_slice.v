@@ -1,5 +1,5 @@
 // DESCRIPTION: Verilator: Resolve strengths on a net part select
-// SPDX-FileCopyrightText: 2026 Tao Liu
+// SPDX-FileCopyrightText: 2026 Wilson Snyder
 // SPDX-License-Identifier: CC0-1.0
 
 module t;
