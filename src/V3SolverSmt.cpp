@@ -155,6 +155,7 @@ class ConstraintExprVisitor final : public VNVisitor {
                                          // (may be null, then new() is used)
     AstNodeFTask* const m_memberrefInitTaskp;  // Fallback for memberref write_var when
                                                // classp has no randomize() (inherited members)
+    AstTask* const m_constraintTaskp;  // Per-constraint setup shared with derived classes
     AstVar* const m_genp;  // VlRandomizer variable of the class
     AstVar* m_randModeVarp;  // Relevant randmode state variable
     bool m_wantSingle = false;  // Whether to merge constraint expressions with LOGAND
@@ -1374,12 +1375,12 @@ class ConstraintExprVisitor final : public VNVisitor {
             UASSERT_OBJ(genVarp, nodep, "No 'randomize' variable in m_genp or m_classp");
             AstNodeExpr* enumRangeExprp
                 = createEnumConstraint(nodep->fileline(), varp->name(), enumDtp, genVarp);
-            AstBegin* targetp = m_inlineInitBlockp;
-            if (!targetp) {
-                targetp
-                    = newInitBlockp(SmtUtil::getCreateConstraintSetupFunc(m_classp, m_memberMap));
+            // A derived class builds its own aggregate setup but reuses the individual tasks.
+            if (m_inlineInitBlockp) {
+                m_inlineInitBlockp->addStmtsp(enumRangeExprp->makeStmt());
+            } else {
+                m_constraintTaskp->addStmtsp(enumRangeExprp->makeStmt());
             }
-            targetp->addStmtsp(enumRangeExprp->makeStmt());
             m_rangeConstrainedEnums.push_back(varp);
         }
 
@@ -3105,10 +3106,12 @@ public:
                                    uint32_t* uniqueConstraintIdp, V3UniqueNames& uniqueNames,
                                    AstNodeFTask* memberrefInitTaskp = nullptr,
                                    VInsertionSet<AstVar*>* sizeConstrainedArraysp = nullptr,
-                                   AstNodeFTask* prepareConstrainedArraysp = nullptr)
+                                   AstNodeFTask* prepareConstrainedArraysp = nullptr,
+                                   AstTask* constraintTaskp = nullptr)
         : m_classp{classp}
         , m_inlineInitBlockp{inlineInitp}
         , m_memberrefInitTaskp{memberrefInitTaskp}
+        , m_constraintTaskp{constraintTaskp}
         , m_genp{genp}
         , m_randModeVarp{randModeVarp}
         , m_memberMap{memberMap}
@@ -4177,7 +4180,8 @@ public:
                     ConstraintExprVisitor{
                         classp,        m_memberMap,  holderp->declsp(), nullptr,
                         genp,          randModeVarp, m_writtenVars,     &m_uniqueConstraintId,
-                        m_uniqueNames, randomizep,   &sizeArrays,       prepareArraysTaskp};
+                        m_uniqueNames, randomizep,   &sizeArrays,       prepareArraysTaskp,
+                        taskp};
                     SmtUtil::replaceWithLowered(holderp);
                 }
             });
