@@ -209,6 +209,8 @@ BISONPRE_VERSION(3.7,%define api.header.include {"V3ParseBison.h"})
 // When writing Bison patterns we use yTOKEN instead of "token",
 // so Bison will error out on unknown "token"s.
 
+%token                  yEOF 0          "end of file"
+
 // Generic lexer tokens, for example a number
 // IEEE: real_number
 %token<cdouble>         yaFLOATNUM      "FLOATING-POINT NUMBER"
