@@ -3,3 +3,4 @@
 // SPDX-License-Identifier: Apache-2.0
 `verilator_config
 public_flat_rw -module "prim_onehot_check" -var "*_i"
+public_flat_rd -module "prim_sparse_fsm_flop" -var "state_o"

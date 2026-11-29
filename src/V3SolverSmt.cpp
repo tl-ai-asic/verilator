@@ -937,12 +937,12 @@ class ConstraintExprVisitor final : public VNVisitor {
                && !AstClass::isClassRelated(m_classp, declClassp);
     }
 
-    AstBegin* getInitp(AstVar* const varp, const bool memberrefOrStructSel,
+    AstBegin* getInitp(AstVar* const varp, const bool registerAtSolve,
                        AstNodeModule* const classp) const {
         if (m_inlineInitBlockp) return m_inlineInitBlockp;
         // Only this class's solver handles a foreign static; its own class still randomizes it
         if (!isForeignStatic(varp)) varp->user3(true);
-        if (memberrefOrStructSel) {
+        if (registerAtSolve) {
             if (AstNodeFTask* const taskp
                 = VN_AS(m_memberMap.findMember(classp, "randomize"), NodeFTask)) {
                 return newInitBlockp(taskp);
@@ -1426,8 +1426,12 @@ class ConstraintExprVisitor final : public VNVisitor {
             // held by its own class, is applied on each call
             AstNodeModule* const classp
                 = foreignStatic ? m_classp : getLeftmostVarModulep(memberRefp, varp);
-            AstBegin* const initp
-                = getInitp(varp, memberRefp || structSelOrCMeth || foreignStatic, classp);
+            // The solver enumerates array entries at registration. Their keys or size can
+            // change after construction, including inside a fixed-size outer dimension.
+            const bool mutableShape = varp->dtypep()->skipRefp()->isNonPackedArray()
+                                      && !varp->dtypep()->isStreamableFixedAggregate();
+            AstBegin* const initp = getInitp(
+                varp, memberRefp || structSelOrCMeth || foreignStatic || mutableShape, classp);
             if (m_nestedAccessp) {
                 AstStmtExpr* const writeVarStmtp = m_nestedAccessp->makeWriteVarStmt(varp, m_genp);
                 addRegistrationStmt(writeVarStmtp, initp);

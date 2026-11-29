@@ -14,3 +14,5 @@ Run from the Verilator checkout. Use `--help` for the supported cases and seed, 
 The upstream `cheriot_mem_sys_smoke_vseq` has an empty sequence body. Its pass checks that UVM starts, completes its phases, and exits cleanly. It provides no memory-transaction coverage.
 
 I3C inherits the CSR reset and read/write smoke tests from OpenTitan's common CSR configuration. These use the register model for checking and set `+en_scb=0` as specified by DVSim. The I3C testplan currently lists no sequences for its controller and target traffic smoke testpoints.
+
+The SoC debug controller runs the inherited CSR smoke cases. Its IP-specific `soc_dbg_ctrl_smoke_vseq` reports an unconditional UVM error with the message `FIXME`. The checked-in sequence needs stimulus before that case can pass.
