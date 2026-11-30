@@ -1027,6 +1027,18 @@ private:
         sizep->dtypep(refp->findBasicDType(VBasicDTypeKwd::UINT32));
         return sizep;
     }
+    void checkSequenceDisable() {
+        const AstSampled* sampledp = nullptr;
+        if (m_disablep->exists([&sampledp](const AstSampled* const sp) {
+                sampledp = sp;
+                return true;
+            })) {
+            sampledp->v3warn(E_UNSUPPORTED,
+                             "Unsupported: $sampled inside disabled condition of a sequence");
+            m_disablep = new AstConst{m_disablep->fileline(), AstConst::BitFalse{}};
+            pushDeletep(m_disablep);  // Owned here until all clocking uses have cloned it
+        }
+    }
     void visit(AstEventually* nodep) override {
         if (nodep->exprp()->isMultiCycleSva()) {
             nodep->v3warn(E_UNSUPPORTED, "Unsupported: property/sequence operator inside "
@@ -1062,6 +1074,7 @@ private:
         AstNodeExpr* waitp = new AstLogNot{flp, condp};
         AstNodeExpr* livep = nullptr;
         if (m_disablep) {
+            checkSequenceDisable();
             // A disable between ticks cancels every active attempt, including those before
             // their first eligible tick. Each waiting process checks its membership on wakeup.
             AstCMethodHard* const clearp = new AstCMethodHard{
@@ -1752,17 +1765,7 @@ private:
         m_pexprp = nodep;
 
         if (m_disablep) {
-            const AstSampled* sampledp = nullptr;
-            if (m_disablep->exists([&sampledp](const AstSampled* const sp) {
-                    sampledp = sp;
-                    return true;
-                })) {
-                sampledp->v3warn(E_UNSUPPORTED,
-                                 "Unsupported: $sampled inside disabled condition of a sequence");
-                m_disablep = new AstConst{m_disablep->fileline(), AstConst::BitFalse{}};
-                // always a copy is used, so remove it now
-                pushDeletep(m_disablep);  // m_disablep used later
-            }
+            checkSequenceDisable();
             FileLine* const flp = nodep->fileline();
             // Add counter which counts times the condition turned true
             AstVar* const disableCntp
