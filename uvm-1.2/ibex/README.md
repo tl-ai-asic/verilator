@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 the Verilator contributors
+SPDX-License-Identifier: LGPL-3.0-only OR Artistic-2.0
+-->
+
 # Ibex core UVM smoke
 
 This runner builds lowRISC's core_ibex UVM testbench, assembles its directed RV32UI `add` test, and runs the upstream Spike scoreboard. A pass requires the software's `TEST_PASS` signature, at least one instruction matched by Spike, a passing UVM banner and zero UVM warnings, errors and fatals.
