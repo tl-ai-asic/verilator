@@ -575,7 +575,7 @@ public:
             v3Global.rootp()->typeTablep()->addTypesp(forceVecDtypep);
 
             AstVar* const forceVecVarp
-                = new AstVar{flp, VVarType::MEMBER,
+                = new AstVar{flp, VVarType::MODULETEMP,
                              varp->name() + (m_doingAssign ? "_VassignVec" : "__VforceVec") + "__"
                                  + scopep->nameDotless(),
                              forceVecDtypep};

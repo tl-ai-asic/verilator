@@ -828,6 +828,19 @@ inline IData VL_REDOR_W(int words, WDataInP const lwp) VL_PURE {
     return (equal != 0);
 }
 
+// Preserve -1 for q[$ - (-1)], which appends. Other unrepresentable indices
+// must stay out of range whether measured from the front or back.
+inline int32_t VL_QUEUE_INDEX_Q(int bits, QData index) VL_PURE {
+    if (index <= 0x7fffffffU) return static_cast<int32_t>(index);
+    return index == VL_MASK_Q(bits) ? -1 : -2;
+}
+inline int32_t VL_QUEUE_INDEX_W(int bits, WDataInP indexp) VL_PURE {
+    if (indexp[0] <= 0x7fffffffU && !VL_REDOR_W(VL_WORDS_I(bits) - 1, indexp + 1)) {
+        return static_cast<int32_t>(indexp[0]);
+    }
+    return VL_REDAND_IW(bits, indexp) ? -1 : -2;
+}
+
 // EMIT_RULE: VL_REDXOR:  oclean=dirty; obits=1;
 inline IData VL_REDXOR_2(IData r) VL_PURE {
     // Experiments show VL_REDXOR_2 is faster than __builtin_parityl

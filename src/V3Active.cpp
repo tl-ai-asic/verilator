@@ -806,8 +806,11 @@ class CovergroupInjectVisitor final : public VNVisitor {
 
         // Wrap the sample() call in an AstAlways so SchedPartition handles it
         // via visit(AstNodeProcedure*) like any other clocked always block.
-        activep->addProcsp(
-            new AstAlways{fl, VAlwaysKwd::ALWAYS_FF, nullptr, cmethodCallp->makeStmt()});
+        // Only constructed covergroups participate in automatic sampling.
+        AstNodeExpr* const constructedp
+            = new AstNeq{fl, varrefp->cloneTree(false), new AstConst{fl, AstConst::Null{}}};
+        activep->addProcsp(new AstAlways{fl, VAlwaysKwd::ALWAYS_FF, nullptr,
+                                         new AstIf{fl, constructedp, cmethodCallp->makeStmt()}});
     }
 
     void visit(AstClass* nodep) override {

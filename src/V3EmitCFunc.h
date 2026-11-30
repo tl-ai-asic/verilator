@@ -825,12 +825,22 @@ public:
         iterateAndNextConstNull(nodep->bitp());
         puts(")");
     }
+    void emitQueueIndex(AstNodeExpr* indexp) {
+        if (!indexp->isWide() && !indexp->isQuad()) {
+            iterateConst(indexp);
+            return;
+        }
+        puts(indexp->isWide() ? "VL_QUEUE_INDEX_W(" : "VL_QUEUE_INDEX_Q(");
+        puts(cvtToStr(indexp->widthMin()) + ", ");
+        iterateConst(indexp);
+        puts(")");
+    }
     void visit(AstDynArraySel* nodep) override {
         iterateAndNextConstNull(nodep->fromp());
         // Out of range writes go to a temporary (IEEE 1800-2023 7.4.6)
         const std::string atFunc = nodep->isLValue() ? ".atWrite(" : ".at(";
         putns(nodep, atFunc);
-        iterateAndNextConstNull(nodep->bitp());
+        emitQueueIndex(nodep->bitp());
         puts(")");
     }
     void visit(AstQueueSel* nodep) override {
@@ -839,7 +849,7 @@ public:
         std::string atFunc = nodep->isLValue() ? ".atWriteAppend" : ".at";
         if (nodep->fromBack()) atFunc += "Back";
         putns(nodep, atFunc + "(");
-        iterateAndNextConstNull(nodep->bitp());
+        emitQueueIndex(nodep->bitp());
         puts(")");
     }
     void visit(AstWildcardSel* nodep) override {
@@ -1224,44 +1234,29 @@ public:
         puts("N(");
         puts(nodep->isHex() ? "true" : "false");
         putbs(", ");
-        // Need real storage width
-        puts(cvtToStr(nodep->memp()->dtypep()->skipRefp()->subDTypep()->widthMin()));
-        uint32_t array_lo = 0;
-        bool memUsePtr = true;
-        {
-            const AstVarRef* const varrefp = VN_CAST(nodep->memp(), VarRef);
-            if (!varrefp) {
-                nodep->v3error(nodep->verilogKwd() << " loading non-variable");
-            } else if (VN_IS(varrefp->varp()->dtypeSkipRefp(), AssocArrayDType)
-                       || VN_IS(varrefp->varp()->dtypeSkipRefp(), DynArrayDType)) {
-                // nodep->memp() below will when verilated code is compiled create a C++ template
-                memUsePtr = false;
-            } else if (const AstUnpackArrayDType* const adtypep
-                       = VN_CAST(varrefp->varp()->dtypeSkipRefp(), UnpackArrayDType)) {
-                putbs(", ");
-                puts(cvtToStr(varrefp->varp()->dtypep()->arrayUnpackedElements()));
-                array_lo = adtypep->lo();
-                putbs(", ");
-                puts(cvtToStr(array_lo));
-            } else {
-                nodep->v3error(
-                    nodep->verilogKwd()
-                    << " loading other than unpacked/dynamic/associative-array variable");
-            }
+        const AstNodeDType* const dtypep = nodep->memp()->dtypep()->skipRefp();
+        puts(cvtToStr(dtypep->subDTypep()->widthMin()));
+        const AstUnpackArrayDType* const unpackp = VN_CAST(dtypep, UnpackArrayDType);
+        const uint32_t arrayLo = unpackp ? unpackp->lo() : 0;
+        if (unpackp) {
+            putbs(", ");
+            puts(cvtToStr(unpackp->arrayUnpackedElements()));
+            putbs(", ");
+            puts(cvtToStr(arrayLo));
         }
         putbs(", ");
         iterateConst(nodep->filenamep());
         putbs(", ");
         {
-            if (memUsePtr) puts(" &(");
+            if (unpackp) puts(" &(");
             iterateAndNextConstNull(nodep->memp());
-            if (memUsePtr) puts(")");
+            if (unpackp) puts(")");
         }
         putbs(", ");
         if (nodep->lsbp()) {
             iterateAndNextConstNull(nodep->lsbp());
         } else {
-            puts(cvtToStr(array_lo));
+            puts(cvtToStr(arrayLo));
         }
         putbs(", ");
         if (nodep->msbp()) {

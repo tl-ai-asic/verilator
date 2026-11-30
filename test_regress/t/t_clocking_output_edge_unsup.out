@@ -1,0 +1,14 @@
+%Error-UNSUPPORTED: t/t_clocking_output_edge_unsup.v:10:5: Unsupported: edge skew requires a clocking output and a single posedge or negedge clock
+                                                         : ... note: In instance 't'
+   10 |     input negedge seen;
+      |     ^~~~~
+                    ... For error description see https://verilator.org/warn/UNSUPPORTED?v=latest
+%Error-UNSUPPORTED: t/t_clocking_output_edge_unsup.v:13:5: Unsupported: edge skew requires a clocking output and a single posedge or negedge clock
+                                                         : ... note: In instance 't'
+   13 |     output negedge driven;
+      |     ^~~~~~
+%Error: Internal Error: t/t_clocking_output_edge_unsup.v:17:36: ../V3Broken.cpp:#: Broken link in node (or something without maybePointedTo): 'm_varp && !m_varp->brokeExists()' @ ./V3Ast__gen_impl.h:#
+                                                              : ... note: In instance 't'
+   17 |     source_cb.driven <= monitor_cb.seen;
+      |                                    ^~~~
+                        ... This fatal error may be caused by the earlier error(s); resolve those first.

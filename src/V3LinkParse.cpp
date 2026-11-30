@@ -63,8 +63,8 @@ class LinkParseVisitor final : public VNVisitor {
     AstNodeStmt* m_blockAddAutomaticStmtp = nullptr;  // Initial statements to add to block
     AstNodeStmt* m_blockAddStaticStmtp = nullptr;  // Initial statements to add to block
     AstNodeDType* m_dtypep = nullptr;  // Current data type
-    AstNodeExpr* m_defaultInSkewp = nullptr;  // Current default input skew
-    AstNodeExpr* m_defaultOutSkewp = nullptr;  // Current default output skew
+    AstClockingItem* m_defaultInSkewp = nullptr;  // Current default input skew
+    AstClockingItem* m_defaultOutSkewp = nullptr;  // Current default output skew
     AstCoverpoint* m_coverpointp = nullptr;  // Current coverpoint
     AstCoverCross* m_crossp = nullptr;  // Current cross
     std::map<string, const AstCoverpoint*> m_coverpoints;  // Current covergroup's, by name
@@ -76,7 +76,7 @@ class LinkParseVisitor final : public VNVisitor {
     int m_randSequenceNum = 0;  // RandSequence uniqify number
     VLifetime m_lifetime = VLifetime::STATIC_IMPLICIT;  // Propagating lifetime
     bool m_lifetimeAllowed = false;  // True to allow lifetime settings
-    bool m_hasTimingControl = false;  // If current task has timing control
+    bool m_needsStaticPorts = false;  // The subroutine can observe its ports after returning
     bool m_moduleWithGenericIface = false;  // If current module contains generic interface
     std::set<AstVar*> m_portDups;  // Non-ANSI port datatype duplicating input/output decls
 
@@ -304,9 +304,11 @@ class LinkParseVisitor final : public VNVisitor {
         VL_RESTORER(m_lifetime);
         VL_RESTORER(m_lifetimeAllowed);
         m_lifetimeAllowed = true;
-        VL_RESTORER(m_hasTimingControl);
-        m_hasTimingControl
-            = nodep->exists([](const AstNode* const nodep) { return nodep->isTimingControl(); });
+        VL_RESTORER(m_needsStaticPorts);
+        m_needsStaticPorts = nodep->exists([](const AstNode* const stmtp) {
+            return stmtp->isTimingControl() || VN_IS(stmtp, AssignForce)
+                   || VN_IS(stmtp, AssignCont);
+        });
         if (!nodep->lifetime().isNone()) {
             m_lifetime = nodep->lifetime().makeImplicit();
         } else {
@@ -454,9 +456,8 @@ class LinkParseVisitor final : public VNVisitor {
                 }
             }
         } else if (m_ftaskp && !nodep->isFuncReturn()) {  // Return variables are created automatic
-            // Variables in static tasks with timing control can be used after the task has ended
-            // with use of join..fork_none, so they need to be static
-            if (m_ftaskp->lifetime().isStatic() && m_hasTimingControl) {
+            // A delayed thread or procedural continuous assignment can outlive its caller.
+            if (m_ftaskp->lifetime().isStatic() && m_needsStaticPorts) {
                 nodep->lifetime(VLifetime::STATIC_IMPLICIT);
             } else {
                 nodep->lifetime(VLifetime::AUTOMATIC_IMPLICIT);
@@ -1255,13 +1256,13 @@ class LinkParseVisitor final : public VNVisitor {
                         if (m_defaultInSkewp) {
                             citemp->skewp()->v3error("Multiple default input skews not allowed");
                         }
-                        m_defaultInSkewp = citemp->skewp();
+                        m_defaultInSkewp = citemp;
                     } else if (citemp->direction() == VDirection::OUTPUT) {
                         // Disallow default redefinition; note some simulators allow this
                         if (m_defaultOutSkewp) {
                             citemp->skewp()->v3error("Multiple default output skews not allowed");
                         }
-                        m_defaultOutSkewp = citemp->skewp();
+                        m_defaultOutSkewp = citemp;
                     } else {
                         citemp->v3fatalSrc("Incorrect direction");
                     }
@@ -1276,7 +1277,8 @@ class LinkParseVisitor final : public VNVisitor {
         if (nodep->direction() == VDirection::OUTPUT) {
             if (!nodep->skewp()) {
                 if (m_defaultOutSkewp) {
-                    nodep->skewp(m_defaultOutSkewp->cloneTree(false));
+                    nodep->skewp(m_defaultOutSkewp->skewp()->cloneTree(false));
+                    nodep->skewEdge(m_defaultOutSkewp->skewEdge());
                 } else {
                     // Default is 0 (IEEE 1800-2023 14.3)
                     nodep->skewp(new AstConst{nodep->fileline(), 0});
@@ -1285,7 +1287,8 @@ class LinkParseVisitor final : public VNVisitor {
         } else if (nodep->direction() == VDirection::INPUT) {
             if (!nodep->skewp()) {
                 if (m_defaultInSkewp) {
-                    nodep->skewp(m_defaultInSkewp->cloneTree(false));
+                    nodep->skewp(m_defaultInSkewp->skewp()->cloneTree(false));
+                    nodep->skewEdge(m_defaultInSkewp->skewEdge());
                 } else {
                     // Default is 1step (IEEE 1800-2023 14.3)
                     nodep->skewp(new AstConst{nodep->fileline(), AstConst::OneStep{}});

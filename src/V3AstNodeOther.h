@@ -964,10 +964,13 @@ class AstClockingItem final : public AstNode {
     // @astgen op4 := varp : Optional[AstVar]
     // @astgen ptr := m_outputp : Optional[AstClockingItem]
     VDirection m_direction;
+    VEdgeType m_skewEdge;  // Explicit sampling or driving edge, or ET_CHANGED for a time skew
 
 public:
-    AstClockingItem(FileLine* fl, VDirection direction, AstNodeExpr* skewp, AstNode* clockingDeclp)
-        : ASTGEN_SUPER_ClockingItem(fl) {
+    AstClockingItem(FileLine* fl, VDirection direction, AstNodeExpr* skewp, AstNode* clockingDeclp,
+                    VEdgeType skewEdge)
+        : ASTGEN_SUPER_ClockingItem(fl)
+        , m_skewEdge{skewEdge} {
         m_direction = direction;
         this->skewp(skewp);
         if (AstAssign* const clkAssignp = VN_CAST(clockingDeclp, Assign)) {
@@ -980,6 +983,8 @@ public:
     void dump(std::ostream& str) const override;
     void dumpJson(std::ostream& str) const override;
     VDirection direction() const { return m_direction; }
+    VEdgeType skewEdge() const { return m_skewEdge; }
+    void skewEdge(VEdgeType edge) { m_skewEdge = edge; }
     AstClockingItem* outputp() const { return m_outputp; }
     void outputp(AstClockingItem* outputp) { m_outputp = outputp; }
     bool maybePointedTo() const override VL_MT_SAFE { return true; }

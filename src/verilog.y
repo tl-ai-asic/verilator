@@ -6443,11 +6443,11 @@ clocking_itemList<nodep>:  // IEEE: [ clocking_item ]
         ;
 
 clocking_item<nodep>:   // IEEE: clocking_item
-                yDEFAULT yINPUT clocking_skew ';'       { $$ = new AstClockingItem{$<fl>1, VDirection::INPUT, $3, nullptr}; }
-        |       yDEFAULT yOUTPUT clocking_skew ';'      { $$ = new AstClockingItem{$<fl>1, VDirection::OUTPUT, $3, nullptr}; }
+                yDEFAULT yINPUT clocking_skew ';'       { $$ = new AstClockingItem{$<fl>1, VDirection::INPUT, $3.delayp, nullptr, $3.edge}; }
+        |       yDEFAULT yOUTPUT clocking_skew ';'      { $$ = new AstClockingItem{$<fl>1, VDirection::OUTPUT, $3.delayp, nullptr, $3.edge}; }
         |       yDEFAULT yINPUT clocking_skew yOUTPUT clocking_skew ';'
-                        { $$ = new AstClockingItem{$<fl>1, VDirection::INPUT, $3, nullptr};
-                          $$->addNext(new AstClockingItem{$<fl>4, VDirection::OUTPUT, $5, nullptr}); }
+                        { $$ = new AstClockingItem{$<fl>1, VDirection::INPUT, $3.delayp, nullptr, $3.edge};
+                          $$->addNext(new AstClockingItem{$<fl>4, VDirection::OUTPUT, $5.delayp, nullptr, $5.edge}); }
         |       yINPUT clocking_skewE list_of_clocking_decl_assign ';'
                         { $$ = GRAMMARP->makeClockingItemList($<fl>1, VDirection::INPUT, $2, $3); }
         |       yOUTPUT clocking_skewE list_of_clocking_decl_assign ';'
@@ -6456,8 +6456,8 @@ clocking_item<nodep>:   // IEEE: clocking_item
                         { $$ = GRAMMARP->makeClockingItemList($<fl>1, VDirection::INPUT, $2, $5->cloneTree(true));
                           $$->addNext(GRAMMARP->makeClockingItemList($<fl>3, VDirection::OUTPUT, $4, $5)); }
         |       yINOUT list_of_clocking_decl_assign ';'
-                        { $$ = GRAMMARP->makeClockingItemList($<fl>1, VDirection::INPUT, nullptr, $2->cloneTree(true));
-                          $$->addNext(GRAMMARP->makeClockingItemList($<fl>1, VDirection::OUTPUT, nullptr, $2)); }
+                        { $$ = GRAMMARP->makeClockingItemList($<fl>1, VDirection::INPUT, {nullptr, VEdgeType::ET_CHANGED}, $2->cloneTree(true));
+                          $$->addNext(GRAMMARP->makeClockingItemList($<fl>1, VDirection::OUTPUT, {nullptr, VEdgeType::ET_CHANGED}, $2)); }
         |       assertion_item_declaration
                         { $$ = $1;
                           for (AstNode* nodep = $1; nodep; nodep = nodep->nextp()) {
@@ -6484,18 +6484,21 @@ clocking_decl_assign<nodep>:    // IEEE: clocking_decl_assign
                           if ($2) $$ = new AstAssign{$<fl>2, refp, $2}; }
         ;
 
-clocking_skewE<nodeExprp>:          // IEEE: [clocking_skew]
-                /* empty */                             { $$ = nullptr; }
+clocking_skewE<clockingSkew>:       // IEEE: [clocking_skew]
+                /* empty */                             { $$ = {nullptr, VEdgeType::ET_CHANGED}; }
         |       clocking_skew                           { $$ = $1; }
         ;
 
-clocking_skew<nodeExprp>:           // IEEE: clocking_skew
-                delay_control                           { $$ = $1->lhsp()->unlinkFrBack(); $1->deleteTree(); }
-        |      yPOSEDGE delay_controlE                  { $$ = nullptr;
+clocking_skew<clockingSkew>:        // IEEE: clocking_skew
+                delay_control                           { $$ = {$1->lhsp()->unlinkFrBack(), VEdgeType::ET_CHANGED}; DEL($1); }
+        |       yPOSEDGE                                { $$ = {new AstConst{$1, 0}, VEdgeType::ET_POSEDGE}; }
+        |       yNEGEDGE                                { $$ = {new AstConst{$1, 0}, VEdgeType::ET_NEGEDGE}; }
+        |       yEDGE                                   { $$ = {new AstConst{$1, 0}, VEdgeType::ET_BOTHEDGE}; }
+        |       yPOSEDGE delay_control                  { $$ = {nullptr, VEdgeType::ET_CHANGED};
                                                           BBUNSUP($1, "Unsupported: clocking event edge override"); DEL($2); }
-        |      yNEGEDGE delay_controlE                  { $$ = nullptr;
+        |       yNEGEDGE delay_control                  { $$ = {nullptr, VEdgeType::ET_CHANGED};
                                                           BBUNSUP($1, "Unsupported: clocking event edge override"); DEL($2); }
-        |      yEDGE delay_controlE                     { $$ = nullptr;
+        |       yEDGE delay_control                     { $$ = {nullptr, VEdgeType::ET_CHANGED};
                                                           BBUNSUP($1, "Unsupported: clocking event edge override"); DEL($2); }
         ;
 

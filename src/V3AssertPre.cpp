@@ -382,7 +382,10 @@ private:
             = V3Timing::delayToTicks(skewp->cloneTree(false), m_modp->timeunit());
         const bool zeroSkew = ticksp->isZero();
         VL_DO_DANGLING(ticksp->deleteTree(), ticksp);
-        if (zeroSkew || !skewp->fileline()->timingOn()) {
+        const AstSenItem* const clockp = m_clockingp->sentreep()->sensesp();
+        const bool nextEdge = nodep->skewEdge().anEdge() && nodep->skewEdge() != clockp->edgeType()
+                              && nodep->skewEdge() != VEdgeType::ET_BOTHEDGE;
+        if ((zeroSkew && !nextEdge) || !skewp->fileline()->timingOn()) {
             // Drive the var in Re-NBA (IEEE 1800-2023 14.16), ignoring skews where timing is
             // turned off
             AstSenTree* senTreep = m_clockingp->sentreep()->cloneTree(false);
@@ -400,9 +403,16 @@ private:
             // at this event plus the skew (IEEE 1800-2023 14.16)
             m_clockingp->addNextHere(new AstAlwaysPostponed{flp, ifp});
             if (v3Global.opt.timing().isSetTrue()) {
-                AstDelay* const delayp = new AstDelay{flp, skewp->cloneTree(false), false};
-                delayp->timeunit(m_modp->timeunit());
-                assignp->timingControlp(delayp);
+                if (nextEdge) {
+                    AstSenItem* const edgep = new AstSenItem{
+                        flp, nodep->skewEdge(), clockp->sensp()->cloneTreePure(false)};
+                    assignp->timingControlp(
+                        new AstEventControl{flp, new AstSenTree{flp, edgep}, nullptr});
+                } else {
+                    AstDelay* const delayp = new AstDelay{flp, skewp->cloneTree(false), false};
+                    delayp->timeunit(m_modp->timeunit());
+                    assignp->timingControlp(delayp);
+                }
             } else if (v3Global.opt.timing().isSetFalse()) {
                 nodep->v3warn(E_NOTIMING,
                               "Clocking output skew greater than #0 requires --timing");
@@ -423,6 +433,16 @@ private:
         // Flag set by drives of an output clockvar, possibly visited before this item
         if (nodep->direction().isOutput()) m_modp->addStmtsp(getCreateDrivenVarp(nodep));
         FileLine* const flp = nodep->fileline();
+        if (nodep->skewEdge().anEdge()) {
+            const AstSenItem* const clockp = m_clockingp->sentreep()->sensesp();
+            if (nodep->direction() != VDirection::OUTPUT || clockp->nextp()
+                || (clockp->edgeType() != VEdgeType::ET_POSEDGE
+                    && clockp->edgeType() != VEdgeType::ET_NEGEDGE)) {
+                nodep->v3warn(E_UNSUPPORTED, "Unsupported: edge skew requires a clocking output "
+                                             "and a single posedge or negedge clock");
+                return;
+            }
+        }
         V3Const::constifyEdit(nodep->skewp());
         if (!VN_IS(nodep->skewp(), Const)) {
             nodep->skewp()->v3error("Skew must be constant (IEEE 1800-2023 14.4)");

@@ -113,6 +113,11 @@ struct VMemberQualifiers final {
 // Parser YYSType, e.g. for parser's yylval
 // We can't use bison's %union as we want to pass the fileline with all tokens
 
+struct VClockingSkew final {
+    AstNodeExpr* delayp;
+    VEdgeType::en edge;
+};
+
 struct V3ParseBisonYYSType final {
     FileLine* fl = nullptr;
     int token = 0;  // Read token, aka tok
@@ -125,6 +130,7 @@ struct V3ParseBisonYYSType final {
         double cdouble;
         bool cbool;
         VMemberQualifiers qualifiers;
+        VClockingSkew clockingSkew;
         V3UniqState uniqstate;
         V3TaggedState taggedstate;
         V3ImportProperty iprop;

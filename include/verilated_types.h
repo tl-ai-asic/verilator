@@ -471,6 +471,8 @@ public:
     void clearTriggered() override { m_triggered = false; }
 };
 
+struct VlNull;
+
 class VlAssignableEvent final : public std::shared_ptr<VlEvent>, public VlEventBase {
 public:
     // Constructor
@@ -479,12 +481,24 @@ public:
     ~VlAssignableEvent() override = default;
 
     // METHODS
-    void fire(uint64_t sequence) override { (*this)->fire(sequence); }
-    bool firedAfter(uint64_t sequence) const override { return (*this)->firedAfter(sequence); }
-    bool isFired() const override { return (*this)->m_fired; }
-    bool isTriggered() const override { return (*this)->m_triggered; }
-    void clearFired() override { (*this)->m_fired = false; }
-    void clearTriggered() override { (*this)->m_triggered = false; }
+    VlAssignableEvent& operator=(const VlNull&) {
+        reset();
+        return *this;
+    }
+    void fire(uint64_t sequence) override {
+        if (get()) (*this)->fire(sequence);
+    }
+    bool firedAfter(uint64_t sequence) const override {
+        return get() && (*this)->firedAfter(sequence);
+    }
+    bool isFired() const override { return get() && (*this)->m_fired; }
+    bool isTriggered() const override { return get() && (*this)->m_triggered; }
+    void clearFired() override {
+        if (get()) (*this)->m_fired = false;
+    }
+    void clearTriggered() override {
+        if (get()) (*this)->m_triggered = false;
+    }
 };
 
 // Type trait: whether T is an event, or an unpacked array of events
@@ -501,7 +515,7 @@ inline std::string VL_TO_STRING(const VlEvent& e) {
 }
 
 inline std::string VL_TO_STRING(const VlAssignableEvent& e) {
-    return "&{ " + VL_TO_STRING(*e) + " }";
+    return e.get() ? "&{ " + VL_TO_STRING(*e) + " }" : "null";
 }
 
 inline std::string VL_TO_STRING(const VlEventBase& e) {

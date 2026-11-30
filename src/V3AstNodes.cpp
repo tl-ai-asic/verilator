@@ -1337,8 +1337,10 @@ AstVar* AstClocking::ensureEventp(bool childDType) {
 void AstClockingItem::dump(std::ostream& str) const {
     Super::dump(str);
     if (direction().isAny()) str << " " << direction();
+    if (skewEdge().anEdge()) str << " skewEdge=" << skewEdge().ascii();
 }
 void AstClockingItem::dumpJson(std::ostream& str) const {
+    if (skewEdge().anEdge()) dumpJsonStr(str, "skewEdge", skewEdge().ascii());
     dumpJsonStr(str, "direction", direction().ascii());
     dumpJsonGen(str);
 }

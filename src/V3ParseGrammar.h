@@ -273,13 +273,14 @@ public:
     }
     // Given a list of clocking declarations, put them in clocking items
     AstClockingItem* makeClockingItemList(FileLine* flp, const VDirection direction,
-                                          AstNodeExpr* skewp, AstNode* const clockingDeclps) {
+                                          VClockingSkew skew, AstNode* const clockingDeclps) {
         AstClockingItem* itemsp = nullptr;
         for (AstNode *nodep = clockingDeclps, *nextp; nodep; nodep = nextp) {
             nextp = nodep->nextp();
             if (nextp) nextp->unlinkFrBackWithNext();
-            if (itemsp && skewp) skewp = skewp->cloneTree(false);
-            AstClockingItem* itemp = new AstClockingItem{flp, direction, skewp, nodep};
+            if (itemsp && skew.delayp) skew.delayp = skew.delayp->cloneTree(false);
+            AstClockingItem* itemp
+                = new AstClockingItem{flp, direction, skew.delayp, nodep, skew.edge};
             itemsp = AstNode::addNextNull(itemsp, itemp);
         }
         return itemsp;
