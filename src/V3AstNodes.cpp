@@ -2033,6 +2033,12 @@ void AstGenBlock::dumpJson(std::ostream& str) const {
     dumpJsonBoolFuncIf(str, unnamed);
     dumpJsonGen(str);
 }
+AstNode* AstGenIf::inactiveBranchp() const {
+    const AstConst* const condp = VN_CAST(this->condp(), Const);
+    if (!condp || !condp->num().isNumber() || condp->num().isFourState()) return nullptr;
+    return condp->isZero() ? thensp() : elsesp();
+}
+
 void AstIf::dump(std::ostream& str) const {
     Super::dump(str);
     if (isBoundsCheck()) str << " [BOUNDS]";

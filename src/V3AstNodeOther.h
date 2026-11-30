@@ -3385,6 +3385,7 @@ public:
         this->addElsesp(elsesp);
     }
     ASTGEN_MEMBERS_AstGenIf;
+    AstNode* inactiveBranchp() const;
 };
 
 // === AstNodeModule ===

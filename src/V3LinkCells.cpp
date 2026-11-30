@@ -721,14 +721,11 @@ class LinkCellsVisitor final : public VNVisitor {
     }
 
     void visit(AstGenIf* nodep) override {
-        // Hierarchical names and binds in an uninstantiated branch have no target.
-        // Keep the generate node for implicit block numbering (IEEE 1800-2023 27.6).
-        if (const AstConst* const condp = VN_CAST(nodep->condp(), Const)) {
-            if (condp->num().isNumber() && !condp->num().isFourState()) {
-                if (AstNode* const deadp = condp->isZero() ? nodep->thensp() : nodep->elsesp()) {
-                    pushDeletep(deadp->unlinkFrBackWithNext());
-                }
-            }
+        // Inactive binds cannot attach instances. Keep other declarations and cell
+        // references for name resolution and top-module discovery before elaboration.
+        if (AstNode* const deadp = nodep->inactiveBranchp()) {
+            deadp->foreachAndNext(
+                [&](AstBind* const bindp) { pushDeletep(bindp->unlinkFrBack()); });
         }
         iterateChildren(nodep);
     }

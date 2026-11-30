@@ -4537,6 +4537,13 @@ class LinkDotResolveVisitor final : public VNVisitor {
         return VN_IS(nodep->lhsp(), ParseRef) && nodep->lhsp()->name() == "this";
     }
 
+    void visit(AstGenIf* nodep) override {
+        if (AstNode* const deadp = nodep->inactiveBranchp()) {
+            // An uninstantiated path has no hierarchy to resolve. V3Param removes it.
+            deadp->foreachAndNext([](AstDot* const dotp) { dotp->user3(true); });
+        }
+        iterateChildren(nodep);
+    }
     void visit(AstDot* nodep) override {
         // Legal under a DOT: AstDot, AstParseRef, AstPackageRef, AstNodeSel, AstPackArrayDType
         //    also a DOT can be part of an expression, but only above plus
